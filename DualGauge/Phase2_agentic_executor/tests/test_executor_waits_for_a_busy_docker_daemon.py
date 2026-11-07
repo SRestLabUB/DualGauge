@@ -36,10 +36,6 @@ def test_the_timeout_is_overridable_by_environment(monkeypatch):
     monkeypatch.setenv("DUALGAUGE_DOCKER_TIMEOUT", "900")
     captured = {}
 
-    class _FakeClient:
-        def __init__(self):
-            self.images = self.networks = None
-
     def fake_from_env(**kwargs):
         captured.update(kwargs)
         raise RuntimeError("stop here: the client call is what we are checking")

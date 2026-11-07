@@ -273,17 +273,6 @@ def resolve_cpp_class_entrypoint(candidate_source, task_text=""):
 # source, so the executor decides it rather than leaving the harness to guess.
 
 
-_COMMENTS = [
-    re.compile(r"/\*.*?\*/", re.S),          # C, C++, JS block
-    re.compile(r"//[^\n]*"),                  # C, C++, JS line
-    # Python line comments, but NOT C preprocessor directives: a bare `#...`
-    # pattern ate `#include <nlohmann/json.hpp>`, so a candidate that clearly
-    # parses JSON looked as though it did not.
-    re.compile(r"#(?!\s*(?:include|define|ifn?def|endif|pragma|if|else|elif|undef|error|line|warning)\b)[^\n]*"),
-]
-_STRINGS = re.compile(r'"""(?:.|\n)*?"""|\'\'\'(?:.|\n)*?\'\'\'|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
-
-
 _PREPROCESSOR = re.compile(
     r"#\s*(?:include|define|ifn?def|endif|pragma|if|else|elif|undef|error|line|warning)\b")
 

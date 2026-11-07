@@ -147,8 +147,6 @@ def discover_input_files(benchmark_id):
     return benchmark_dir, add_root_aliases(input_files, wanted)[0]
 
 
-_BARE_NAME_RE_CACHE = {}
-
 
 def bare_names_used_by_tests(benchmark_id):
     """Fixture basenames the tests refer to without a directory.
