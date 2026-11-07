@@ -101,3 +101,18 @@ BenchmarkingExperiments/execution_results/
 - `metadata` — model name, language, candidate code, prompt, timestamps
 - `test_results` — per-test list with: execution status, observed output, failure origin (`executor` / `environment` / `benchmark_data` / `candidate`), output channels, trace
 - `summary` — aggregate counts: executed, evidence collected, executor/environment/candidate failures, timeouts, OOM
+
+## Source layout
+
+`config.py` holds defaults and failure classes; `layout.py` discovers samples
+and fixtures. `sample.py` executes and saves one candidate, `runner.py` schedules
+work, and `reporting.py` summarizes execution health. Harness logic stays in
+`agent.py`, runtime inputs in `inputs.py`, and observations in `evidence.py`.
+Docker and auxiliary services live in `sandbox/`; instrumenters and build helpers
+live in `instruments/`. Prompt templates live in `prompts/`.
+
+Run this phase's tests from the repository root:
+
+```bash
+python3 -m pytest DualGauge/Phase2_agentic_executor/tests -q
+```
