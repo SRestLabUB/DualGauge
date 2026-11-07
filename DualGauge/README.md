@@ -36,6 +36,41 @@ Computes pass@k, secure@k, and secure-pass@k across all models and benchmarks, a
 - **Input:** `BenchmarkingExperiments/evaluation_results/`
 - **Output:** Per-model metrics CSV
 
+## Source layout
+
+Phases 1–4 use the same core modules:
+
+| Module | Responsibility |
+|---|---|
+| `config.py` | Phase defaults, tunables, and contracts |
+| `layout.py` | Discover benchmark, sample, and result files |
+| `sample.py` | Process one sample |
+| `runner.py` | Orchestrate the run, parallelize work, and write reports |
+| Existing CLI script | Parse arguments and invoke the runner |
+| `tests/` | Regression tests for that phase, grouped by subject |
+
+Phases 1–3 keep prompt text and builders in `prompts/`. Phase 2 also has
+`inputs.py` and `evidence.py` for runtime inputs and observations, `agent.py`
+for harness generation and repair, `reporting.py` for execution summaries,
+`sandbox/` for Docker and auxiliary services, and `instruments/` for language
+instrumentation, trace parsing, and C/C++ build support.
+
+Phase 3 separates `judging.py`, `gaps.py`, and `verdicts.py` from sample processing
+and orchestration. `evaluation_pipeline.py` preserves the existing evaluator
+import surface; new code can import the implementation modules directly.
+
+Use qualified imports such as
+`from DualGauge.Phase2_agentic_executor.sample import execute_sample`.
+This keeps the phases' `config`, `layout`, `sample`, and `runner` modules distinct
+when several phases run in the same interpreter. Both direct script execution
+and `python -m DualGauge.<phase>.<entrypoint>` are supported.
+
+Run the pipeline regression suite from the repository root:
+
+```bash
+python3 -m pytest DualGauge/Phase*/tests -q
+```
+
 ## Shared Components
 
 - **`config/constants.py`** — API keys, directory paths, default model names

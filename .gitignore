@@ -12,6 +12,8 @@ __MACOSX/
 __pycache__/
 **/__pycache__/
 *.py[cod]
+.pytest_cache/
+**/.pytest_cache/
 .venv/
 **/.venv/
 
@@ -32,15 +34,47 @@ archived/
 output/
 
 # ---------------------------------------------------------------
-# Node / JS
-# ---------------------------------------------------------------
-node_modules/
-.next/
-out/
-.vercel/
-
-# ---------------------------------------------------------------
 # Local tool config
 # ---------------------------------------------------------------
 .claude/
 BenchmarkingExperiments.zip
+
+# ---------------------------------------------------------------
+# Scratch directories. NOTE: these are deliberately anchored to the
+# repository root. A bare `rebuttal/` also matched internal/rebuttal/
+# and silently kept the whole rebuttal archive out of git.
+# ---------------------------------------------------------------
+/rebuttal/
+/archive/
+
+# ---------------------------------------------------------------
+# LaTeX build artifacts
+# ---------------------------------------------------------------
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+
+# ---------------------------------------------------------------
+# internal/ is ours and is removed before a public release; its
+# LaTeX build artifacts are not worth tracking even privately
+# ---------------------------------------------------------------
+internal/paper/*.aux
+internal/paper/*.bbl
+internal/paper/*.blg
+internal/paper/*.fdb_latexmk
+internal/paper/*.fls
+internal/paper/*.log
+internal/paper/*.out
+
+# ---------------------------------------------------------------
+# Upstream benchmark checkouts kept for source mapping. They are other
+# people's git repositories; committing them as gitlinks produces an
+# entry a clone cannot resolve, so keep the working copies out of git.
+# ---------------------------------------------------------------
+internal/rebuttal/working/source_mapping/original_sources/

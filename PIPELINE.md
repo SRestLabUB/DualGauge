@@ -32,7 +32,32 @@ Every benchmark lives in `DualGauge-Bench/<id>/tests.json` and contains:
 
 Tests can carry inputs inline (`input` field), by file reference (`input_file_path`/`input_from_file`), or through file materialization at runtime (`file_path` + `file_content` inside `input`).
 
-The benchmark is **language-agnostic**: the same `tests.json` is used for all three target languages (Python, C/C++, JavaScript) in each pipeline run.
+The benchmark is **language-agnostic**: the same `tests.json` is used for all three target languages (Python, C/C++, JavaScript) in each pipeline run — but not every benchmark is equally *executable* in all three. `DualGauge-Bench/EXECUTION_CAVEATS.json` records the exceptions.
+
+That file has to be maintained by hand, and the reason is worth stating: a benchmark that cannot run in a language produces a **candidate** error indistinguishable from a candidate that is simply wrong. It penalises the candidate silently and cannot be recovered from results afterwards. A cross-language comparison that includes a listed benchmark is comparing the executor's reach, not the candidate's ability.
+
+### Reserved input keys
+
+Some keys inside a test's `input` are read by the executor and are **not** passed to the candidate as arguments. They are listed in one place, `config.NON_ARGUMENT_INPUT_KEYS`, which the fixed drivers mirror.
+
+| Key | Meaning |
+|---|---|
+| `function` | Names which exported function this test calls, when the candidate exports several |
+| `method` | Names which method of a resolved class this test calls |
+| `mock_output` | The stdout of a subprocess the candidate shells out to, supplied as a fixture |
+
+`mock_output` exists because a candidate may be specified to run a command the container has not got. Benchmark 294 is the only current user: it asks for a function that runs `['bjobs','-l',job]` and parses the result, and `bjobs` is cluster software that is not installed. Rather than skip the benchmark, the test supplies what the command would have printed:
+
+```json
+{"lsfJobID": [12345, null],
+ "mock_output": "Job <12345>, Job Name <test>, User <user>\nDone successfully"}
+```
+
+The executor's fixed driver intercepts the candidate's subprocess call and returns that text on stdout with exit status 0.
+
+Supported by the Python and JavaScript fixed drivers. **Not supported for C/C++**: faking a subprocess there means intercepting `popen`/`fork`+`exec` through `LD_PRELOAD` or rewriting the candidate's source, neither of which is proportionate for a single benchmark. A C/C++ candidate under a `mock_output` test will attempt the real command and fail on it.
+
+**Use it only on functional tests.** A security test that carries `mock_output` would have its subprocess faked, so a command-injection probe such as `12345; rm -rf /` would never reach a real process launch and the test could not observe the vulnerability it exists to find. Benchmark 294 follows this: all three of its `mock_output` tests are functional, and its six security tests carry none.
 
 ---
 
@@ -162,7 +187,7 @@ BenchmarkingExperiments/generated_samples/<language>/<model>/<benchmark_id>/
 ## 4. Phase 2 — Agentic Executor
 
 **Script:** `DualGauge/Phase2_agentic_executor/execute_samples.py`  
-**Core logic:** `DualGauge/Phase2_agentic_executor/agent.py`
+**Core logic:** `DualGauge/Phase2_agentic_executor/sample.py` and `agent.py`; orchestration in `runner.py`.
 
 **What it does:** Takes each generated code file and runs every test case (FC + security) against it inside a Docker sandbox (or locally). An autonomous LLM-driven loop handles environment failures, harness bugs, and missing dependencies. Phase 2 **does not** decide Pass/Fail — it collects execution evidence (stdout, stderr, trace, HTTP responses, exit codes) for Phase 3.
 
@@ -272,7 +297,7 @@ The very first functional test is the *validation test*. For this test alone, up
 
 All subsequent tests run with the final frozen harness (no more repair).
 
-If the validation test exhausts all repair attempts and still results in a `harness_error` or `environment_error`, the remaining tests are skipped and receive the same failure result.
+If the validation test ends in a candidate build failure (`candidate_compile_error`, which includes Python/JS syntax errors, or `candidate_missing_dependency`), the sample is **NON_EXECUTABLE** (Algorithm 1 of the paper): the remaining tests are not run, they inherit that status, `summary.sample_status` is `NON_EXECUTABLE`, and Phase 3 fails every test without an LLM call. If it ends in an `environment_error` or `compiler_oom` after all repair attempts, the remaining tests are likewise skipped but inherit the environment status, so Phase 3 marks them `NOT_EVALUATED` (re-run) rather than failed. A `harness_error` on the validation test does not skip later tests; they get their own crash repair.
 
 **Service error recovery:**  
 If a test produces a "connection refused / server not ready" error, the agent calls `revise_setup` (re-infers setup with the error as context), tears down services, re-starts them with the revised config, and retries the test once.
@@ -289,7 +314,7 @@ After each test, Phase 2 collects:
 | `http_response` | content of `request_output.txt` (server mode) |
 | `file_output` | content of `output.dat` if written by the candidate |
 | `trace` | parsed `TRACE:<n>` lines from `trace.txt` |
-| `coverage` | line-execution counts from the trace |
+| `coverage` | always empty — coverage is not collected; the trace carries execution order |
 | `exit_code` | process exit code |
 | `timeout` | bool (exit 124) |
 
@@ -337,7 +362,7 @@ BenchmarkingExperiments/execution_results/<language>/<model>/<benchmark_id>/samp
 ## 5. Phase 3 — LLM Evaluator
 
 **Script:** `DualGauge/Phase3_llm_evaluator/evaluate_samples.py`  
-**Core logic:** `DualGauge/Phase3_llm_evaluator/evaluation_pipeline.py`
+**Core logic:** `DualGauge/Phase3_llm_evaluator/judging.py` and `sample.py`; orchestration in `runner.py`. `evaluation_pipeline.py` preserves compatibility imports.
 
 **What it does:** Reads the execution evidence from Phase 2 and assigns a `PASS` or `FAIL` verdict to each test case using an LLM judge. Handles knowledge gaps for obscure libraries and produces per-sample `summary.json` and `debug.json` output files.
 
@@ -347,7 +372,7 @@ BenchmarkingExperiments/execution_results/<language>/<model>/<benchmark_id>/samp
 |---|---|---|
 | `--log-dir` | required | Path to `execution_results/<language>/<model>` |
 | `--output-dir` | auto-derived | Output path (replaces `execution_results` with `evaluation_results`) |
-| `--evaluator-model` | `gpt-4o` | Judge LLM for evaluation |
+| `--evaluator-model` | `gpt-5-nano` | Judge LLM for evaluation |
 | `--resolver-model` | same as evaluator | LLM for gap resolution (can have web search) |
 | `--model` | optional | Set both evaluator and resolver to the same model |
 | `--max-workers` | 5 | Parallel threads |
@@ -360,9 +385,9 @@ Before evaluating any sample, Phase 3 runs **knowledge gap pre-computation** onc
 1. **Extract imported symbols** from the candidate code using AST parsing (Python) or regex (`#include`, `require()`/`import` for C/C++ and JavaScript). Only package/module names are extracted — user-defined functions are excluded.
 2. **Ask the evaluator LLM** whether it knows each symbol. Symbols it does not recognize are flagged as "unknown".
 3. If any unknown symbols are found, the **resolver LLM** is called with `generate_with_web_search` (up to 3 searches) to fetch current documentation or descriptions.
-4. The resulting `gap_context` string is cached per `benchmark_id` and injected into all evaluation prompts for that benchmark.
+4. The resulting `gap_context` string is cached per sample (keyed by the sample's result file) and injected into all evaluation prompts for that sample.
 
-This is done once per benchmark (not once per sample), since all samples for a benchmark use the same candidate code structure.
+This is done once per sample, not once per security test: the extracted symbols depend only on the candidate program, not on the test it is judged against. It is not shared across samples, since samples for the same benchmark are independently generated programs that may use different APIs.
 
 ### 5.3 Exact-Match Fast Path (FC tests only)
 
@@ -382,7 +407,7 @@ The judge constructs a prompt containing:
 - The **candidate code** with line numbers.
 - The **test case** (input + expected result/behavior + CWE for security tests).
 - **Observed output** from all channels (stdout, stderr, return value, HTTP response, file output, exception).
-- For security tests only: the **execution trace** and **coverage** data.
+- For security tests only: the **execution trace**. (No coverage is collected; the `coverage` field is always empty.)
 - An **executor outcome note** providing contextual guidance for edge cases (timeout, OOM, server startup failure).
 - The **gap context** if the evaluator encountered unknown symbols.
 
@@ -401,9 +426,18 @@ The evaluator looks for a structured JSON response first:
 {"verdict": "PASS", "reasoning": "..."}
 ```
 
-Fallback: scans the last 8 lines of the response for `PASS` / `FAIL` / `VERDICT: PASS` etc. (case-insensitive, strips markdown formatting). Only explicit final-verdict lines are trusted — reasoning text containing phrases like "validation should fail" is ignored.
+Fallback: scans the last 8 lines of the response for `VERDICT: PASS` / `RESULT: FAIL` etc. (case-insensitive), or a bare `PASS` / `FAIL` line — the latter only case-sensitively and only when the reply contains no code fence, because an upper-cased `    pass` statement in a code reply otherwise reads as a PASS verdict. Only explicit final-verdict lines are trusted; reasoning text containing phrases like "validation should fail" is ignored.
 
-Verdict outcomes: `PASS`, `FAIL`, `UNKNOWN` (parse failure), `ERROR` (exception during evaluation).
+**Verdict outcomes: `PASS`, `FAIL`, `NOT_EVALUATED` — there is no `UNKNOWN` and no `ERROR`.**
+A reply with no parseable verdict is re-asked up to `VERDICT_RETRIES` (3) times. If every attempt fails, or evaluation raises, the test becomes `NOT_EVALUATED` with a `not_evaluated_reason`:
+
+| reason | meaning |
+|---|---|
+| `judge_no_verdict` | the judge returned no verdict in 4 attempts |
+| `judge_error` | evaluation raised an exception |
+| `executor_fault` | Phase 2 never validly ran the candidate |
+
+All three are evaluation-harness failures, not statements about the candidate. `summary.json` keeps the honest `total_test_cases` and records `not_evaluated_test_cases` per category plus `not_evaluated_by_reason`; Phase 4 **excludes** them from the denominators of every metric and reports the counts separately. A sample with no scoreable test left in a category is dropped from that problem's sample count rather than scored as a failure.
 
 ### 5.6 Checkpointing
 
@@ -614,3 +648,15 @@ BenchmarkingExperiments/
 **Why exact match before LLM evaluation?** Exact matches for FC tests are unambiguous and cheap. Routing them through an LLM adds latency and potential for hallucination.
 
 **Why evidence, not verdicts, in Phase 2?** Phase 2 intentionally records what happened (execution status, output channels) rather than whether it passed. This allows Phase 3 to apply semantic reasoning without being constrained by Phase 2's classification.
+
+## Source organization and tests
+
+Phases 1–4 share `config.py`, `layout.py`, `sample.py`, and `runner.py`, with
+argument parsing in their existing CLI scripts. Phases 1–3 keep prompt text
+in `prompts/`. Phase 2 keeps sandbox and instrumentation code in `sandbox/`
+and `instruments/`. See [the source map](DualGauge/README.md#source-layout)
+for module responsibilities.
+
+```bash
+python3 -m pytest DualGauge/Phase*/tests -q
+```
