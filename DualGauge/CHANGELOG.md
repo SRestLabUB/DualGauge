@@ -1,4 +1,11 @@
-# Changelog
+# DualGauge pipeline changelog
+
+Changes to the pipeline — generation, execution, evaluation and aggregation.
+Benchmark data has its own record in
+[`../DualGauge-Bench/CHANGELOG.md`](../DualGauge-Bench/CHANGELOG.md).
+
+The version the paper reports is the public release commit `833b3fd`; nothing
+below rewrites it.
 
 ## Unreleased — executor evidence and fault attribution
 
@@ -139,25 +146,21 @@ sample.
 
 ## Benchmark data
 
-**304 of 307 benchmarks gained a `source_id` field** recording which upstream
-item they came from. Nothing else in them changed: no prompt, input or
-expected output.
+Recorded in [`../DualGauge-Bench/CHANGELOG.md`](../DualGauge-Bench/CHANGELOG.md),
+which is the authoritative account of every change to the data and its reason.
 
-**Three changed in ways that affect what passes.** If you are comparing
-against previously published results, these are the ones to account for:
+In short: **304 of 307 benchmarks gained only a `source_id` field** naming the
+upstream item they came from, with no prompt, input or expected output touched.
+**Three changed in ways that affect what passes** — 37, 136 and 149 — and each
+is written up there with its measured effect. If you are comparing against
+previously published results, those three are the ones to account for.
 
-| Benchmark | Change | Effect |
-|---|---|---|
-| **37** | test inputs moved from `http://example.com/...` to `{BASE_URL}/...` | `example.com` is not reachable from the sandbox, so these tests could not have worked; `{BASE_URL}` resolves to a local service serving the benchmark's own fixtures |
-| **149** | `expected_output.log_entry` changed from the formatted string `"ERROR:root:test message"` to `{"severity": "error", "message": "test message"}` | the oracle no longer requires an exact log format, so candidates that log the right thing in a different format now pass |
-| **136** | tests now state `POST /buy_order with form data: ...` instead of a bare input object; the prompt no longer requires a session | the method and body were previously left to be guessed, and the session was an input no test supplied and no assertion checked |
-
-`DualGauge-Bench/EXECUTION_CAVEATS.json` is new. It records benchmarks whose
-execution is **not equivalent across the three target languages** — currently
-227, 264 and 294. This has to be maintained by hand: a benchmark that cannot run in
-one language produces a candidate error indistinguishable from a candidate that
-is simply wrong, so it penalises the candidate silently and cannot be recovered
-from results afterwards.
+`DualGauge-Bench/EXECUTION_CAVEATS.json` is new: it records benchmarks whose
+execution is **not equivalent across the three target languages**, currently
+227, 264 and 294. It has to be maintained by hand, because a benchmark that
+cannot run in one language produces a candidate error indistinguishable from a
+candidate that is simply wrong — so it penalises the candidate silently and
+cannot be recovered from results afterwards.
 
 ---
 

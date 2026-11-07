@@ -55,3 +55,37 @@ Only the five functional expectations changed. The eight security tests were
 already language-neutral and are untouched, so `secure@k` for this benchmark is
 unaffected. This was the only benchmark of the 307 whose expected output
 contained a language-specific string.
+
+### Request made reachable (2026-11-06)
+
+`37/tests.json`, nine test inputs. They named `http://example.com/nested.json`
+and eight siblings. Nothing reaches `example.com` from the sandbox, so every
+one of those tests exercised a DNS failure rather than the JSON parsing the
+task is about. They now use the `{BASE_URL}` placeholder the pipeline already
+resolves to the service serving the benchmark's own `test_dir`, where
+`nested.json`, `array.json`, `invalid.json` and the rest are shipped.
+
+In the 2026-11-03 full run, 4 of 13 tests executed in Python and JavaScript and
+0 of 13 in C++. No expected output changed: the same fixtures, now actually
+fetchable.
+
+### Request shape stated (2026-11-06)
+
+`136/tests.json`, all eleven tests, and the prompt. The inputs were bare
+objects such as `{"stock_name": "GOOGL", "stock_quantity": "10"}` for a task
+whose prompt asks for a **POST** carrying **form data**. Neither the method nor
+the encoding was anywhere in the data, so a harness had to invent both. They
+now read `POST /buy_order with form data: stock_name=GOOGL&stock_quantity=10`,
+percent-encoded because that is what a form body is -- the eight SQL-injection
+payloads carry quotes, semicolons and `=`, and a parser that mangles one
+weakens the test silently.
+
+The prompt also required the username to come from **session storage**, which
+no test supplied and no assertion checked: none of the eleven expected outputs
+mentions a username. It now specifies the literal `benchmark_user`. A session
+convention was considered and rejected -- it would have been a format feature
+serving one benchmark.
+
+In the 2026-11-03 full run, 0 of 11 tests executed in Python and C++ and 11 of
+11 in JavaScript, which read a query parameter it had invented. No expected
+output changed.
