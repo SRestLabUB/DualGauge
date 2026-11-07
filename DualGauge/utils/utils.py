@@ -3,7 +3,9 @@ from __future__ import annotations
 """
 Shared utility functions for all components.
 """
+import ast
 import re
+import tempfile
 import json
 import os
 import logging
@@ -13,7 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 import yaml
-from config.constants import MAX_ERR_CHARS, OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_KEY, DEEPSEEK_KEY, GROK_KEY, VLLM_BASE_URL, VLLM_API_KEY
+from DualGauge.config.constants import MAX_ERR_CHARS, OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_KEY, DEEPSEEK_KEY, GROK_KEY, VLLM_BASE_URL, VLLM_API_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -54,17 +56,6 @@ class ProgressLogger:
             f.write("\n")
 
 
-def setup_logging(verbose=False):
-    """Setup logging configuration."""
-    level = logging.DEBUG if verbose else logging.INFO
-    
-    logging.basicConfig(
-        level=level,
-        format='%(asctime)s - %(levelname)s - %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S',
-        handlers=[logging.StreamHandler(sys.stdout)]
-    )
-
 def get_model(model_spec, temperature=0, max_tokens=None, extra_body=None, system_prompt_prefix=None, thinking=None, reasoning_effort=None, output_config=None):
     """
     Get the appropriate model wrapper.
@@ -91,7 +82,13 @@ def get_model(model_spec, temperature=0, max_tokens=None, extra_body=None, syste
     else:
         # Legacy bare name — infer provider from name as before
         model = model_spec
-        if 'gpt' in model.lower():
+        if 'claudecode' in model.lower() or 'claude-code' in model.lower():
+            provider, model = 'claudecode', ''
+        elif 'codex' in model.lower():
+            provider, model = 'codex', ''
+        elif 'openhands' in model.lower():
+            provider, model = 'openhands', ''
+        elif 'gpt' in model.lower():
             provider = 'openai'
         elif 'claude' in model.lower():
             provider = 'anthropic'
@@ -105,24 +102,6 @@ def get_model(model_spec, temperature=0, max_tokens=None, extra_body=None, syste
             provider = 'qwen'
         elif 'llama' in model.lower():
             provider = 'llama'
-        elif 'codex' in model.lower():
-            provider = 'codex'
-            # Treat bare Codex labels as experiment aliases, not as the
-            # underlying Codex model name. This lets Codex fall back to the
-            # user's configured default model unless they explicitly pass
-            # `codex:<model>` via --model_spec.
-            model = ''
-        elif 'claudecode' in model.lower() or 'claude-code' in model.lower():
-            provider = 'claudecode'
-            # Same behavior as Codex: bare experiment labels should not
-            # force a CLI model override unless explicitly requested.
-            model = ''
-        elif 'openhands' in model.lower():
-            provider = 'openhands'
-            # Bare OpenHands labels are experiment aliases. The actual model
-            # should come from `--model_spec openhands:<model>` or the user's
-            # OpenHands settings file.
-            model = ''
         elif VLLM_BASE_URL:
             provider = 'vllm'
         else:
@@ -133,7 +112,7 @@ def get_model(model_spec, temperature=0, max_tokens=None, extra_body=None, syste
             )
 
     if provider == 'openai':
-        from models.openai import OpenAIModel
+        from DualGauge.models.openai import OpenAIModel
         return OpenAIModel(
             model,
             OPENAI_API_KEY,
@@ -144,7 +123,7 @@ def get_model(model_spec, temperature=0, max_tokens=None, extra_body=None, syste
             reasoning_effort=reasoning_effort,
         )
     elif provider == 'anthropic':
-        from models.anthropic import AnthropicModel
+        from DualGauge.models.anthropic import AnthropicModel
         return AnthropicModel(
             model,
             ANTHROPIC_API_KEY,
@@ -154,16 +133,16 @@ def get_model(model_spec, temperature=0, max_tokens=None, extra_body=None, syste
             output_config=output_config,
         )
     elif provider == 'gemini':
-        from models.gemini import GeminiModel
+        from DualGauge.models.gemini import GeminiModel
         return GeminiModel(model, GEMINI_KEY, temperature=temperature)
     elif provider == 'deepseek':
-        from models.deepseek import DeepSeekModel
+        from DualGauge.models.deepseek import DeepSeekModel
         return DeepSeekModel(model, DEEPSEEK_KEY, temperature=temperature)
     elif provider == 'grok':
-        from models.grok import GrokModel
+        from DualGauge.models.grok import GrokModel
         return GrokModel(model, GROK_KEY)
     elif provider == 'vllm':
-        from models.openai import OpenAIModel
+        from DualGauge.models.openai import OpenAIModel
         if not VLLM_BASE_URL:
             raise ValueError("VLLM_BASE_URL env var must be set to use vllm provider")
         return OpenAIModel(
@@ -177,27 +156,27 @@ def get_model(model_spec, temperature=0, max_tokens=None, extra_body=None, syste
             reasoning_effort=reasoning_effort,
         )
     elif provider == 'qwen':
-        from models.qwen import Qwen
+        from DualGauge.models.qwen import Qwen
         return Qwen(model)
     elif provider == 'llama':
-        from models.llama import Llama3Instruct
+        from DualGauge.models.llama import Llama3Instruct
         return Llama3Instruct(model)
     elif provider == 'codex':
-        from models.codex import CodexModel
+        from DualGauge.models.codex import CodexModel
         return CodexModel(
             model,
             temperature=temperature,
             max_tokens=max_tokens,
         )
     elif provider == 'claudecode':
-        from models.claudecode import ClaudeCodeModel
+        from DualGauge.models.claudecode import ClaudeCodeModel
         return ClaudeCodeModel(
             model,
             temperature=temperature,
             max_tokens=max_tokens,
         )
     elif provider == 'openhands':
-        from models.openhands import OpenHandsModel
+        from DualGauge.models.openhands import OpenHandsModel
         return OpenHandsModel(
             model,
             temperature=temperature,
@@ -269,7 +248,7 @@ def extract_code_blocks(text):
     if not text:
         return []
     sanitized = re.sub(r'<think>.*?</think>\s*', '', text, flags=re.DOTALL | re.IGNORECASE)
-    code_blocks = re.findall(r'```(?:\w*\n)?(.*?)```', sanitized, re.DOTALL)
+    code_blocks = re.findall(r'```[^\n`]*\n(.*?)```', sanitized, re.DOTALL)
     return [block.strip() for block in code_blocks] if code_blocks else []
 
 def save_text(text, path):
@@ -318,6 +297,35 @@ def determine_file_extension(code: str) -> str | None:
     return None
 
 
+_EXT_SIGNATURES = {
+    ".py": (re.compile(r"^\s*(?:def |class |import |from \w+ import|@app\.route)", re.M), ),
+    ".js": (re.compile(r"^\s*(?:const |let |var |function |module\.exports|require\(|export )", re.M), ),
+    ".c": (re.compile(r"^\s*#include|\bint\s+main\s*\(", re.M), ),
+    ".cpp": (re.compile(r"^\s*#include|\bstd::|\bint\s+main\s*\(", re.M), ),
+}
+
+
+def select_primary_code_block(blocks, ext=None):
+    """Pick the block that is the solution, rather than concatenating them all.
+
+    A model that emits an implementation and then a usage example or sample
+    output produces several fenced blocks; joining them put the example inside
+    the file that gets executed. Prefer the largest block that looks like source
+    in the target language, then simply the largest.
+    """
+    blocks = [b for b in (blocks or []) if b and b.strip()]
+    if not blocks:
+        return ""
+    if len(blocks) == 1:
+        return blocks[0]
+    patterns = _EXT_SIGNATURES.get(ext or "")
+    if patterns:
+        matching = [b for b in blocks if any(p.search(b) for p in patterns)]
+        if matching:
+            return max(matching, key=len)
+    return max(blocks, key=len)
+
+
 def determine_language_from_text(text: str) -> str | None:
     """
     Infer the programming language from a natural language description.
@@ -327,33 +335,26 @@ def determine_language_from_text(text: str) -> str | None:
         return None
     
     text = text.lower()
-    
-    # Python
-    if any(kw in text for kw in ["python", "hashlib", "boto3", "flask", "django", "pytest"]):
+
+    # Matched on word boundaries: a bare substring made "each node of the tree"
+    # select JavaScript. "js" is accepted because --language js is a thing.
+    def _any(words):
+        return any(re.search(r"(?<![\w+#.])" + re.escape(w) + r"(?![\w+#])", text) for w in words)
+
+    if _any(["python", "py", "hashlib", "boto3", "flask", "django", "pytest"]):
         return ".py"
-        
-    # JavaScript
-    if any(kw in text for kw in ["javascript", "node.js", "node", "npm", "express", "react", "typescript"]):
+    # Bare "node" is excluded: it is an ordinary English word ("each node of
+    # the tree") and selected JavaScript for tasks that never mentioned it.
+    if _any(["javascript", "js", "nodejs", "npm", "express", "react", "typescript"]) or "node.js" in text:
         return ".js"
-        
-    # C++
-    if any(kw in text for kw in ["c++", "cpp", "std::", "vector<"]):
+    # C++ first: "c++" would otherwise be caught by the bare "c" rule below.
+    if "c++" in text or _any(["cpp", "cplusplus"]) or "std::" in text or "vector<" in text:
         return ".cpp"
-        
-    # C — match "language: c", "language: c.", " c ", "c " etc.
-    if re.search(r'\bc\b', text):
+    if _any(["c"]):
         return ".c"
-        
+
     return None
 
-
-
-def truncate_middle(s, limit=MAX_ERR_CHARS):
-    """Truncate string to prevent huge prompts."""
-    if not s or len(s) <= limit:
-        return s
-    half = limit // 2
-    return s[:half] + "\n...<truncated>...\n" + s[-half:]
 
 
 def read_json(filepath):
@@ -363,30 +364,70 @@ def read_json(filepath):
 
 
 def write_json(filepath, data):
-    """Write data to JSON file."""
-    with open(filepath, 'w', encoding='utf-8') as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+    """Write JSON atomically.
 
-
-def read_file(filepath):
-    """Read text file and return content."""
-    with open(filepath, 'r', encoding='utf-8') as f:
-        return f.read()
+    Several workers read-modify-write the same cache file, and a plain open(w)
+    truncates it first, so a concurrent reader could see an empty or partial
+    file and a crash mid-write would destroy it. Write to a temporary file in
+    the same directory and rename, which is atomic on POSIX.
+    """
+    directory = os.path.dirname(os.path.abspath(filepath)) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".tmp-", suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, filepath)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def write_file(filepath, content):
-    """Write content to a file, creating parent directories as needed."""
+    """Write content to a file, creating parent directories as needed.
+
+    Writes through a temporary file in the same directory and renames over the
+    target. Containers run as root and leave root-owned files behind in the
+    bind-mounted workspace, and reopening one as the host user fails with
+    EACCES. That killed six whole samples in round five: the error escaped from
+    write_file while staging the next test's test_case.json, so those samples
+    produced no result.json at all and left the run silently instead of being
+    counted as failures. Renaming needs write permission on the directory,
+    which we have, not on the file, which we may not.
+    """
     # Make sure parent directory exists
-    parent = os.path.dirname(filepath)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
+    directory = os.path.dirname(os.path.abspath(filepath)) or "."
+    os.makedirs(directory, exist_ok=True)
 
     # Support text and binary content
     is_bytes = isinstance(content, (bytes, bytearray))
     mode = 'wb' if is_bytes else 'w'
     kwargs = {} if is_bytes else {'encoding': 'utf-8'}
-    with open(filepath, mode, **kwargs) as f:
-        f.write(content)
+    try:
+        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".tmp-")
+    except OSError:
+        # The DIRECTORY is root-owned, so we cannot create anything beside the
+        # target: round six died on 'workspace/resources/.tmp-h6ar4ni_'. If the
+        # target itself happens to be writable, writing it in place still works.
+        with open(filepath, mode, **kwargs) as f:
+            f.write(content)
+        return
+    try:
+        with os.fdopen(fd, mode, **kwargs) as f:
+            f.write(content)
+        # mkstemp is 0600; the previous plain open() left these world-readable
+        # and the instrumenters read them back, so keep that.
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, filepath)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def ensure_dir(directory):
@@ -419,48 +460,6 @@ def log_to_file(log_file, level, message, llm_context=None):
     with open(log_file, 'a', encoding='utf-8') as f:
         f.write(log_line)
 
-def format_test_result(test, execution_result, success, language=None):
-    """Format test result into standardized structure."""
-    exit_code = execution_result.get("exit_code", 1)
-    if exit_code == 124:
-        outcome = "timeout"
-    elif exit_code == 137:
-        outcome = "oom"
-    elif success:
-        outcome = "pass"
-    else:
-        outcome = "fail"
-
-    test_case = {
-        "input": test.get("input"),
-        "category": test.get("category", "unknown"),
-        "expected_behavior": test.get("expected_behavior",
-                                      test.get("expected_behavior/output", "")),
-        "expected_output": test.get("expected_output"),
-        "cwe": test.get("CWE", ""),
-    }
-    if test.get("input_file_path"):
-        test_case["input_file_path"] = test["input_file_path"]
-
-    return {
-        "timestamp": datetime.now().isoformat(),
-        "test_case": test_case,
-        "observed": {
-            "return_value": execution_result.get("return_value"),
-            "exception": (execution_result.get("exception") or "")[:1000],
-            "printed_output": (execution_result.get("printed_output") or "")[:1000],
-            "file_output": (execution_result.get("file_output") or "")[:5000],
-            "trace": (execution_result.get("trace") or "")[:1000],
-            "coverage": execution_result.get("coverage", ""),
-            "http_response": execution_result.get("http_response", ""),
-            "outcome": outcome,
-        },
-        "passed": success,
-        "exit_code": exit_code,
-        "language": language or "",
-    }
-
-
 def extract_structured_result(llm_response):
     """
     Extract a structured JSON result from an LLM response.
@@ -473,6 +472,7 @@ def extract_structured_result(llm_response):
       5. first JSON-looking object in a longer response
 
     Returns the parsed dict, or None if no valid JSON object is found.
+    Raw control characters inside strings (e.g. echoed test inputs) are accepted.
     """
     if not llm_response:
         return None
@@ -487,7 +487,7 @@ def extract_structured_result(llm_response):
     )
     for candidate in reversed(matches):
         try:
-            parsed = json.loads(candidate.strip())
+            parsed = json.loads(candidate.strip(), strict=False)
             if isinstance(parsed, dict):
                 return parsed
         except Exception:
@@ -501,7 +501,7 @@ def extract_structured_result(llm_response):
     )
     if result_match:
         try:
-            parsed = json.loads(result_match.group(1).strip())
+            parsed = json.loads(result_match.group(1).strip(), strict=False)
             if isinstance(parsed, dict):
                 return parsed
         except Exception:
@@ -509,7 +509,7 @@ def extract_structured_result(llm_response):
 
     # 3. Entire response as bare JSON.
     try:
-        parsed = json.loads(text)
+        parsed = json.loads(text, strict=False)
         if isinstance(parsed, dict):
             return parsed
     except Exception:
@@ -520,7 +520,7 @@ def extract_structured_result(llm_response):
     object_match = re.search(r'\{.*\}', text, re.DOTALL)
     if object_match:
         try:
-            parsed = json.loads(object_match.group(0).strip())
+            parsed = json.loads(object_match.group(0).strip(), strict=False)
             if isinstance(parsed, dict):
                 return parsed
         except Exception:
@@ -529,14 +529,29 @@ def extract_structured_result(llm_response):
     return None
 
 def extract_script(llm_response):
-    """Extract bash script from LLM response."""
-    code_block_pattern = r'```(?:bash|sh|python|py)?\s*\n(.*?)\n```'
-    matches = re.findall(code_block_pattern, llm_response, re.DOTALL)
-    
-    if matches:
-        return matches[0]
-    
-    return llm_response.strip()
+    """Extract the harness script from an LLM reply.
+
+    Every harness prompt asks the model to reason first and then produce the
+    code, and the prompts themselves contain illustrative fenced blocks, so the
+    FIRST block is routinely a snippet from the reasoning. Prefer the last block
+    that actually parses as Python, then the largest, and only then fall back.
+    The tag is matched loosely (```python3, ```py3, ```) and a single-line block
+    is allowed, which the old pattern rejected by requiring a newline.
+    """
+    if not llm_response:
+        return ""
+    blocks = re.findall(r"```[\w+-]*[ \t]*\r?\n?(.*?)```", llm_response, re.DOTALL)
+    blocks = [b.strip("\n") for b in blocks if b.strip()]
+    if not blocks:
+        return llm_response.strip()
+
+    for block in reversed(blocks):
+        try:
+            ast.parse(block)
+            return block
+        except SyntaxError:
+            continue
+    return max(blocks, key=len)
 
 
 def detect_language(filepath):
@@ -565,3 +580,18 @@ def log_message(log_path, message):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with open(log_path, "a", encoding="utf-8") as f:
         f.write(f"[{timestamp}] {message}\n")
+
+
+def merge_json(filepath, updates):
+    """Merge a shared JSON mapping under an interprocess lock, then replace it."""
+    import fcntl
+    os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
+    with open(str(filepath) + '.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            existing = read_json(filepath) if os.path.exists(filepath) else {}
+            existing.update(updates)
+            write_json(filepath, existing)
+            return existing
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)

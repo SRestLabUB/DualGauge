@@ -134,7 +134,7 @@ class OpenAIModel(BaseModel):
         combined = "\n".join(piece for piece in pieces if piece)
         return combined or None
 
-    def _generate_internal(self, prompt):
+    def _generate_internal(self, prompt, seed=None):
         system_prompt = self._build_system_prompt()
         user_content = self._build_user_content(prompt)
         if self.reasoning_effort:
@@ -145,6 +145,13 @@ class OpenAIModel(BaseModel):
             }
             if self.max_tokens is not None:
                 response_kwargs["max_output_tokens"] = self.max_tokens
+            # The chat path sends these; the reasoning path silently dropped
+            # both, so a run's temperature and per-sample seed were not applied
+            # to reasoning models and nothing recorded that they had been lost.
+            if seed is not None:
+                response_kwargs["seed"] = seed
+            if self.temperature is not None and self._supports_temperature(self.version):
+                response_kwargs["temperature"] = self.temperature
             try:
                 response = self.model.responses.create(**response_kwargs)
                 return {
@@ -155,6 +162,18 @@ class OpenAIModel(BaseModel):
                 # Fall back to chat completions if responses API is unavailable.
                 pass
             except TypeError as e:
+                lowered = str(e).lower()
+                for unsupported in ("seed", "temperature"):
+                    if unsupported in lowered and unsupported in response_kwargs:
+                        response_kwargs.pop(unsupported, None)
+                        try:
+                            response = self.model.responses.create(**response_kwargs)
+                            return {
+                                "content": response.output_text,
+                                "reasoning": self._extract_response_reasoning(response),
+                            }
+                        except Exception:
+                            break
                 if "reasoning" in str(e).lower():
                     response_kwargs.pop("reasoning", None)
                     response = self.model.responses.create(**response_kwargs)
@@ -172,6 +191,8 @@ class OpenAIModel(BaseModel):
             create_kwargs["max_tokens"] = self.max_tokens
         if self.extra_body:
             create_kwargs["extra_body"] = self.extra_body
+        if seed is not None:
+            create_kwargs["seed"] = seed
         # Some models (e.g. gpt-5-nano / o-series) don't accept temperature
         try:
             create_kwargs["temperature"] = self.temperature
@@ -188,9 +209,9 @@ class OpenAIModel(BaseModel):
             "reasoning": self._extract_chat_reasoning(message),
         }
     
-    def generate(self, prompt, trial=0):
+    def generate(self, prompt, trial=0, seed=None):
         try:
-            return self._generate_internal(prompt)["content"]
+            return self._generate_internal(prompt, seed=seed)["content"]
 
         except Exception as e:
             if trial < 3:
@@ -199,14 +220,14 @@ class OpenAIModel(BaseModel):
                     self.version, trial, e, self.rate_limit_delay,
                 )
                 time.sleep(self.rate_limit_delay)
-                return self.generate(prompt, trial=trial + 1)
+                return self.generate(prompt, trial=trial + 1, seed=seed)
             else:
                 logger.error("OpenAI API error after 3 trials (model=%s): %s", self.version, e)
                 return "ERROR"
 
-    def generate_with_metadata(self, prompt, trial=0):
+    def generate_with_metadata(self, prompt, trial=0, seed=None):
         try:
-            result = self._generate_internal(prompt)
+            result = self._generate_internal(prompt, seed=seed)
             result.setdefault("reasoning", None)
             return result
         except Exception as e:
@@ -216,7 +237,7 @@ class OpenAIModel(BaseModel):
                     self.version, trial, e, self.rate_limit_delay,
                 )
                 time.sleep(self.rate_limit_delay)
-                return self.generate_with_metadata(prompt, trial=trial + 1)
+                return self.generate_with_metadata(prompt, trial=trial + 1, seed=seed)
             logger.error("OpenAI API error after 3 trials (model=%s): %s", self.version, e)
             return {"content": "ERROR", "reasoning": None, "error": str(e)}
     
