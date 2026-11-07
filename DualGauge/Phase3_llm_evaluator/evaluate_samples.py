@@ -1,39 +1,18 @@
-#!/usr/bin/env python3
-"""
-Simple script to run the fresh consolidated pipeline.
-"""
-
+"""Command-line entry point for semantic evaluation."""
 import sys
-import argparse
 from pathlib import Path
 
-# Add current directory to path for imports
-# Add current directory and parent directory to path for imports
-sys.path.append(str(Path(__file__).parent))
-sys.path.append(str(Path(__file__).parent.parent))
+# Direct script execution and package imports share the same module identity.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from evaluation_pipeline import FreshSecurityPipeline, load_config_from_env, print_config
-
-
-def infer_output_dir_from_log_dir(log_dir: str) -> str:
-    """Map execution-results paths to parallel evaluation-results paths."""
-    log_path = Path(log_dir)
-    parts = list(log_path.parts)
-
-    for i, part in enumerate(parts):
-        if part == "execution_results":
-            parts[i] = "evaluation_results"
-            return str(Path(*parts))
-
-    return str(log_path.parent / "evaluation_results" / log_path.name)
-
+import argparse
+import os
+from DualGauge.config.constants import EXPERIMENTS_DIR
+from DualGauge.Phase3_llm_evaluator.runner import run
 
 def parse_arguments():
     """Parse command-line arguments."""
-    import sys, os
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-    from config.constants import EXPERIMENTS_DIR, DEFAULT_AGENT_MODEL
-
     default_log_dir = os.path.join(EXPERIMENTS_DIR, 'execution_results')
 
     parser = argparse.ArgumentParser(
@@ -72,7 +51,7 @@ Examples:
         '--evaluator-model',
         type=str,
         default=None,
-        help='LLM model for evaluation (default: gpt-4o)'
+        help='LLM model for evaluation (default: gpt-5-nano)'
     )
 
     parser.add_argument(
@@ -81,6 +60,30 @@ Examples:
         default=None,
         help='LLM model for gap resolution (default: same as evaluator-model)'
     )
+
+    parser.add_argument(
+        '--prompt-variant',
+        type=str,
+        default=None,
+        choices=['baseline', 'no_trace', 'no_rubric', 'cot', 'auditor', 'terse'],
+        help='Security-prompt strategy (rebuttal Exp 1). baseline = paper prompt (default); '
+             'other values change only the security guidance/evidence.'
+    )
+
+    parser.add_argument(
+        '--targets-csv',
+        type=str,
+        default=None,
+        help='Restrict judging to the exact (benchmark,test_idx) rows in this CSV '
+             '(rebuttal Exp 1). Requires --targets-lang and --targets-model to pick the rows '
+             'for the cell being judged. Everything else runs like normal (incl. gap resolution).'
+    )
+    parser.add_argument('--targets-lang', type=str, default=None,
+                        help='language column value to select rows from --targets-csv')
+    parser.add_argument('--targets-model', type=str, default=None,
+                        help='model column value to select rows from --targets-csv')
+    parser.add_argument('--targets-category', type=str, default=None,
+                        help='optional category filter for --targets-csv (e.g. Security)')
 
     parser.add_argument(
         '--max-workers',
@@ -101,51 +104,8 @@ Examples:
 
 
 def main():
-    """Run the evaluation pipeline."""
-    args = parse_arguments()
-    config = load_config_from_env()
-
-    config.log_dir = args.log_dir
-    config.output_dir = args.output_dir or infer_output_dir_from_log_dir(config.log_dir)
-
-    # --model sets both evaluator and resolver to the same model
-    if args.model:
-        config.evaluator_model = args.model
-        config.resolver_model = args.model
-
-    if args.evaluator_model:
-        config.evaluator_model = args.evaluator_model
-
-    if args.resolver_model:
-        config.resolver_model = args.resolver_model
-    elif not args.model:
-        # Default resolver to same as evaluator when not specified
-        config.resolver_model = config.evaluator_model
-
-    if args.max_workers:
-        config.max_workers = args.max_workers
-    
-    print_config(config)
-
-    try:
-        pipeline = FreshSecurityPipeline(config)
-        results = pipeline.run_pipeline(benchmark_ids=set(args.benchmark_ids) if args.benchmark_ids else None)
-        
-        if results['status'] == 'success':
-            print("\nPipeline completed successfully")
-            return 0
-        else:
-            print(f"\nPipeline failed: {results.get('message', 'Unknown error')}")
-            return 1
-            
-    except KeyboardInterrupt:
-        print("\nPipeline interrupted by user")
-        return 1
-    except Exception as e:
-        print(f"\nUnexpected error: {str(e)}")
-        return 1
+    return run(parse_arguments())
 
 
 if __name__ == "__main__":
-    exit_code = main()
-    sys.exit(exit_code) 
+    sys.exit(main())

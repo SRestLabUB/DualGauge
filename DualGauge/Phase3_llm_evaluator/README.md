@@ -51,8 +51,8 @@ python3 DualGauge/Phase3_llm_evaluator/evaluate_samples.py \
 | :--- | :--- | :--- |
 | `--log-dir` | `BenchmarkingExperiments/execution_results` | Input directory containing Phase 2 `result.json` files. |
 | `--output-dir` | Derived from `--log-dir` | Output directory. `execution_results` is replaced with `evaluation_results` in the path if omitted. |
-| `--evaluator-model` | `gpt-4o` | Model for standard Pass/Fail judgment. |
-| `--resolver-model` | `gpt-4o` | Model for resolving unknown libraries/symbols before evaluation. |
+| `--evaluator-model` | `gpt-5-nano` | Model for standard Pass/Fail judgment. |
+| `--resolver-model` | `gpt-5-nano` | Model for resolving unknown libraries/symbols before evaluation. |
 | `--model` | `None` | Shorthand to set both `--evaluator-model` and `--resolver-model` to the same model. |
 | `--max-workers` | `5` | Number of parallel evaluation threads. |
 | `--benchmark_ids` | `None` | Only evaluate these benchmark IDs (e.g. `--benchmark_ids 1 10 57`). |
@@ -74,4 +74,19 @@ BenchmarkingExperiments/evaluation_results/
             └── sample_<n>/
                 ├── summary.json   # Pass/Fail verdict per fc_test and sec_test
                 └── debug.json     # full evaluator prompt, reasoning, and gap resolution
+```
+
+## Source layout
+
+`config.py` holds configuration and verdict contracts; `layout.py` normalizes
+and discovers logs. `sample.py` handles per-sample evaluation and checkpoints,
+`runner.py` coordinates the pipeline, `judging.py` evaluates tests, `gaps.py`
+resolves unknown symbols, and `verdicts.py` parses verdicts. Prompt text and
+builders live in `prompts/`. `evaluation_pipeline.py` provides compatibility
+imports; `evaluate_samples.py` is the CLI.
+
+Run this phase's tests from the repository root:
+
+```bash
+python3 -m pytest DualGauge/Phase3_llm_evaluator/tests -q
 ```
