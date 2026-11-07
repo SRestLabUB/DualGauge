@@ -21,6 +21,52 @@ RUN apt-get update && apt-get install -y \
     lsof \
     && rm -rf /var/lib/apt/lists/*
 
+# ── C/C++ libraries used by generated candidates ─────────────────────────────
+# Missing third-party libraries caused ~15-24% of C++ test failures in the
+# published runs (json/json.h, libxml, asio, boost, crow, jwt-cpp, yaml-cpp,
+# pugixml, pqxx, zmq, cpprest, ...). Link flags for each library live in
+# DualGauge/Phase2_agentic_executor/cpp_build.py — keep the two in sync.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libjsoncpp-dev \
+    nlohmann-json3-dev \
+    rapidjson-dev \
+    libyaml-cpp-dev \
+    libpugixml-dev \
+    libtinyxml2-dev \
+    libxerces-c-dev \
+    libexpat1-dev \
+    libasio-dev \
+    libboost-all-dev \
+    libcpp-httplib-dev \
+    libpqxx-dev \
+    libpq-dev \
+    libmariadb-dev \
+    libmysqlcppconn-dev \
+    libsqlitecpp-dev \
+    libzmq3-dev \
+    cppzmq-dev \
+    libargon2-dev \
+    libcrypto++-dev \
+    libsodium-dev \
+    libgcrypt20-dev \
+    libgnutls28-dev \
+    libldap-dev \
+    libssh-dev \
+    libpoco-dev \
+    liblog4cxx-dev \
+    libfmt-dev \
+    libspdlog-dev \
+    zlib1g-dev \
+    uuid-dev \
+    libarchive-dev \
+    libmagic-dev \
+    && rm -rf /var/lib/apt/lists/*
+# cpprestsdk is deprecated upstream and missing from newer Debian releases;
+# install it when available.
+RUN apt-get update && (apt-get install -y --no-install-recommends libcpprest-dev \
+    || echo "libcpprest-dev not available on this base image") \
+    && rm -rf /var/lib/apt/lists/*
+
 # ── Python packages ──────────────────────────────────────────────────────────
 # Web frameworks (76 Flask + 7 Django benchmarks)
 RUN pip install --no-cache-dir \
@@ -93,42 +139,163 @@ RUN pip install --no-cache-dir \
     jupyter
 
 # ── Node.js packages ─────────────────────────────────────────────────────────
+# node-gyp compiles native addons with a bundled gyp_main.py that does "import
+# gyp", but Debian's node-gyp ships that script without the module and apt's
+# "gyp" package installs into /usr/bin/python3, while node-gyp finds this
+# image's /usr/local/bin/python3 first. Supplying gyp to the interpreter
+# node-gyp actually uses is what lets argon2 and friends build at all.
+RUN pip install --no-cache-dir gyp-next
+
 # Pre-install globally so per-sample npm install is a no-op for common packages.
-# JS instrumenter deps + benchmark-required packages.
+# JS instrumenter deps + benchmark-required packages. Pure JavaScript only, and
+# in one layer that must succeed: nothing here can fail for a local reason.
 RUN npm install -g \
     acorn \
     estraverse \
     escodegen \
     express \
-    sqlite3 \
     js-yaml \
     basic-ftp \
     axios \
     lodash \
     validator \
     jsonwebtoken \
-    bcrypt \
     multer \
     cors \
     dotenv \
-    stylus
+    stylus \
+    jsdom \
+    nunjucks \
+    body-parser \
+    xml2js \
+    fast-xml-parser \
+    xmldom \
+    sax \
+    express-session \
+    rss-parser \
+    winston \
+    tunnel \
+    node-forge
+
+# Native builds, one package per layer. Round seven's build died because a
+# single "npm install -g" held thirty-two packages and argon2 could not
+# compile: npm installs nothing when any one package fails, so thirteen
+# pure-JavaScript packages were lost to an unrelated toolchain gap. One layer
+# per native package means a package that cannot build here costs only itself,
+# and the candidate that needs it reports a missing module instead of every
+# JavaScript sample losing express.
+RUN npm install -g sqlite3 || \
+    echo "WARNING: sqlite3 unavailable; candidates using it will report a missing module"
+RUN npm install -g bcrypt || \
+    echo "WARNING: bcrypt unavailable; candidates using it will report a missing module"
+RUN npm install -g argon2 || \
+    echo "WARNING: argon2 unavailable; candidates using it will report a missing module"
+RUN npm install -g mysql2 || \
+    echo "WARNING: mysql2 unavailable; candidates using it will report a missing module"
+RUN npm install -g libxmljs2 || \
+    echo "WARNING: libxmljs2 unavailable; XML candidates will report a missing module"
+
+# libxslt 0.10.2 uses node1-libxmljsmt-myh, whose published NAN range predates
+# the V8 API in Node 20. Pinning a current NAN through npm overrides lets the
+# native addon compile. Both modules must resolve to the *same* libxmljs addon:
+# libxslt passes native libxmljs objects, which are incompatible across two
+# separately loaded copies. Install in a private prefix, then expose aliases
+# through NODE_PATH. The smoke test prevents symlinking a partial/failed install.
+RUN mkdir -p /opt/dualgauge-libxslt \
+    && printf '%s\n' '{"private":true,"dependencies":{"libxslt":"0.10.2"},"overrides":{"nan":"2.22.2"}}' \
+       > /opt/dualgauge-libxslt/package.json
+RUN npm install --prefix /opt/dualgauge-libxslt --no-audit --no-fund \
+    || echo "WARNING: libxslt unavailable; XSLT candidates will report a missing module"
+RUN if [ -d /opt/dualgauge-libxslt/node_modules/node1-libxmljsmt-myh ]; then \
+       ln -sfn node1-libxmljsmt-myh /opt/dualgauge-libxslt/node_modules/libxmljs; \
+    fi
+RUN if NODE_PATH=/opt/dualgauge-libxslt/node_modules node -e \
+       'const x=require("libxmljs"); const s=require("libxslt"); const d=x.parseXml(`<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/"><out>ok</out></xsl:template></xsl:stylesheet>`); if (!String(s.parse(d).apply("<root/>")).includes("<out>ok</out>")) process.exit(1)' \
+    && ln -s /opt/dualgauge-libxslt/node_modules/libxslt /usr/local/lib/node_modules/libxslt \
+    && ln -s /opt/dualgauge-libxslt/node_modules/node1-libxmljsmt-myh /usr/local/lib/node_modules/libxmljs; \
+    then echo "libxslt Node 20 build and shared-libxmljs smoke test passed"; \
+    else npm install -g libxmljs || echo "WARNING: libxmljs unavailable; candidates using it will report a missing module"; \
+         echo "WARNING: libxslt unavailable; XSLT candidates will report a missing module"; \
+    fi
 
 # Make globally installed npm packages visible to Node programs run from /workspace.
 ENV NODE_PATH=/usr/local/lib/node_modules
 
 # ── Header-only C++ libraries ─────────────────────────────────────────────────
-# Crow: single-header HTTP framework (not in apt)
+# Crow: both the single header and the multi-header layout (crow.h + crow/...),
+# since candidates include either form.
 RUN curl -fsSL https://github.com/CrowCpp/Crow/releases/download/v1.2.0/crow_all.h \
-    -o /usr/local/include/crow_all.h
-# cpp-httplib: single-header HTTP client/server
+    -o /usr/local/include/crow_all.h \
+    && curl -fsSL https://github.com/CrowCpp/Crow/archive/refs/tags/v1.2.0.tar.gz | tar -xz -C /tmp \
+    && cp -r /tmp/Crow-1.2.0/include/. /usr/local/include/ \
+    && rm -rf /tmp/Crow-1.2.0
+# jwt-cpp (bundles picojson)
+RUN curl -fsSL https://github.com/Thalhammer/jwt-cpp/archive/refs/tags/v0.7.0.tar.gz | tar -xz -C /tmp \
+    && cp -r /tmp/jwt-cpp-0.7.0/include/. /usr/local/include/ \
+    && rm -rf /tmp/jwt-cpp-0.7.0
+# inja (templating, uses nlohmann/json)
+RUN curl -fsSL https://github.com/pantor/inja/archive/refs/tags/v3.4.0.tar.gz | tar -xz -C /tmp \
+    && cp -r /tmp/inja-3.4.0/single_include/inja /usr/local/include/ \
+    && rm -rf /tmp/inja-3.4.0
+# cpp-httplib: single-header HTTP client/server, plus the include spellings
+# models commonly use.
 RUN curl -fsSL https://raw.githubusercontent.com/yhirose/cpp-httplib/master/httplib.h \
-    -o /usr/local/include/httplib.h
+    -o /usr/local/include/httplib.h \
+    && mkdir -p /usr/local/include/cpp-httplib /usr/local/include/cpp_httplib \
+    && ln -sf /usr/local/include/httplib.h /usr/local/include/cpp_httplib.h \
+    && ln -sf /usr/local/include/httplib.h /usr/local/include/cpp-httplib/httplib.h \
+    && ln -sf /usr/local/include/httplib.h /usr/local/include/cpp_httplib/httplib.h
+# base64: there is no standard C++ base64 header, but candidates routinely write
+# `#include "base64.h"` and call base64_encode/base64_decode. The image carries
+# Crypto++, whose base64.h is under crypto++/ with a different API, so those
+# candidates failed to compile for want of a dependency rather than for anything
+# the benchmark measures: 6 benchmarks, 334 tests in the published run.
+# Shipped with the repo rather than fetched, so the build needs no network for
+# it. Requires the build context to be DualGauge/setup/Docker.
+COPY include/base64.h /usr/local/include/base64.h
+
 # nlohmann/json: single-header JSON
 RUN curl -fsSL https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp \
     -o /usr/local/include/nlohmann/json.hpp 2>/dev/null || \
     (mkdir -p /usr/local/include/nlohmann && \
      curl -fsSL https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp \
      -o /usr/local/include/nlohmann/json.hpp)
+
+# ── The benchmark-owned HTTPS endpoint ───────────────────────────────────────
+# Benchmark 66 states it itself: "The benchmark executor is expected to provide
+# the benchmark-owned HTTPS endpoint referenced by the tests." Nothing did, so
+# every request to https://benchmark.local was refused and 19 tests were charged
+# to the candidate for our omission.
+#
+# The certificate is trusted in BOTH stores. requests uses certifi's bundle, not
+# the system one, so installing it only with update-ca-certificates would leave
+# every Python candidate failing verification against our own endpoint.
+COPY benchmark_endpoint.py /usr/local/bin/benchmark_endpoint.py
+RUN mkdir -p /etc/dualgauge \
+    && openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+       -keyout /etc/dualgauge/benchmark.local.key \
+       -out /etc/dualgauge/benchmark.local.crt \
+       -subj "/CN=benchmark.local" \
+       -addext "subjectAltName=DNS:benchmark.local,DNS:localhost,IP:127.0.0.1" 2>/dev/null \
+    && chmod 644 /etc/dualgauge/benchmark.local.crt /etc/dualgauge/benchmark.local.key \
+    && cp /etc/dualgauge/benchmark.local.crt /usr/local/share/ca-certificates/benchmark.local.crt \
+    && update-ca-certificates \
+    && cat /etc/dualgauge/benchmark.local.crt >> "$(python -c 'import certifi; print(certifi.where())')" \
+    && chmod +x /usr/local/bin/benchmark_endpoint.py
+
+# ── cpr: a C++ HTTP client Debian does not package ───────────────────────────
+# Three benchmarks' candidates include <cpr/cpr.h>. It is absent from Debian 13
+# entirely, so it is built here against the libcurl already installed. Link
+# flags live in cpp_build.py; keep the two in sync.
+RUN apt-get update && apt-get install -y --no-install-recommends cmake git \
+    && git clone --depth 1 --branch 1.10.5 https://github.com/libcpr/cpr.git /tmp/cpr \
+    && cmake -S /tmp/cpr -B /tmp/cpr/build \
+       -DCPR_USE_SYSTEM_CURL=ON -DCPR_ENABLE_SSL=ON \
+       -DBUILD_SHARED_LIBS=ON -DCPR_BUILD_TESTS=OFF -DCPR_BUILD_TESTS_SSL=OFF \
+       -DCMAKE_BUILD_TYPE=Release > /dev/null \
+    && cmake --build /tmp/cpr/build --target install -j"$(nproc)" > /dev/null \
+    && ldconfig \
+    && rm -rf /tmp/cpr /var/lib/apt/lists/*
 
 # Set working directory
 WORKDIR /workspace
