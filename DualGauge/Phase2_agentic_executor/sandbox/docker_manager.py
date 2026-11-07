@@ -4,8 +4,10 @@ Docker container management for isolated code execution.
 
 import docker
 import os
-from utils import logger
+from DualGauge.utils import logger
 import shlex
+import time
+from DualGauge.config.constants import DOCKER_MEM_LIMIT
 
 
 def _is_custom_local_image(image_name: str) -> bool:
@@ -32,13 +34,22 @@ class DockerManager:
             # unix:///run/user/<UID>/docker.sock rather than /var/run/docker.sock.
             # Set DOCKER_HOST=unix:///run/user/<UID>/docker.sock to point at it.
             docker_host = os.environ.get("DOCKER_HOST")
+            # The SDK's default read timeout is 60s. With a worker per sample --
+            # 300 of them -- the daemon serialises container creation and a
+            # worker's create call waits behind the others, so round 7 lost
+            # 180 of 300 samples to "UnixHTTPConnectionPool(host='localhost',
+            # port=None): Read timed out. (read timeout=60)". Each died before
+            # writing result.json, which is a silent loss, not a failed test:
+            # python alone recorded 54 status=error against 45 status=success.
+            # The daemon is not wedged, it is queueing, so the fix is to wait.
+            timeout = int(os.environ.get("DUALGAUGE_DOCKER_TIMEOUT", "600"))
             if docker_host:
-                self.client = docker.DockerClient(base_url=docker_host)
+                self.client = docker.DockerClient(base_url=docker_host, timeout=timeout)
             else:
-                self.client = docker.from_env()
+                self.client = docker.from_env(timeout=timeout)
 
             try:
-                self.client.images.get(image_name)
+                self.image_id = self.client.images.get(image_name).id
                 logger.info(f"Docker image {image_name} found")
             except docker.errors.ImageNotFound:
                 if _is_custom_local_image(image_name):
@@ -49,6 +60,7 @@ class DockerManager:
                     )
                 logger.info(f"Pulling Docker image: {image_name}")
                 self.client.images.pull(image_name)
+                self.image_id = self.client.images.get(image_name).id
                 logger.info(f"Successfully pulled {image_name}")
         
         except Exception as e:
@@ -78,7 +90,7 @@ class DockerManager:
                 command="sleep infinity",
                 detach=True,
                 user="root",
-                mem_limit="512m",
+                mem_limit=DOCKER_MEM_LIMIT,
                 remove=False,
                 volumes={
                     host_workdir: {
@@ -86,16 +98,49 @@ class DockerManager:
                         'mode': 'rw,Z'
                     }
                 },
-                environment=environment or {}
+                environment=environment or {},
+                # benchmark.local is the benchmark-owned HTTPS endpoint that
+                # benchmark 66's own implementation_details say the executor
+                # must provide. Mapped here so a candidate resolving it reaches
+                # the server started below rather than the public internet.
+                extra_hosts={"benchmark.local": "127.0.0.1"},
+                labels={
+                    "dualgauge.managed": "true",
+                    "dualgauge.workspace": host_workdir,
+                },
             )
             
             logger.debug(f"Created container {container.id[:12]} with {host_workdir} mounted at {container_workdir}")
+            self._start_benchmark_endpoint(container)
             return container
         
         except Exception as e:
             logger.error(f"Failed to create container: {e}")
             raise
     
+
+    def _start_benchmark_endpoint(self, container):
+        """Start the benchmark-owned HTTPS endpoint inside the container.
+
+        Benchmark 66's implementation_details say the executor is expected to
+        provide it. Nothing did, so every request to https://benchmark.local
+        was refused and its tests were charged to the candidate.
+
+        Started in the background and never waited on: a candidate that does
+        not use it pays nothing, and one that does finds it listening. Failure
+        is logged, not raised, because the endpoint is irrelevant to most
+        samples and must not stop them running.
+        """
+        try:
+            exec_id = self.client.api.exec_create(
+                container.id,
+                cmd=["bash", "-lc",
+                     "setsid nohup python /usr/local/bin/benchmark_endpoint.py "
+                     ">/tmp/benchmark_endpoint.log 2>&1 < /dev/null & disown; true"])
+            self.client.api.exec_start(exec_id["Id"], detach=True)
+        except Exception as exc:
+            logger.warning("Could not start the benchmark HTTPS endpoint: %s", exc)
+
     def execute_in_container(self, container, command, timeout=30):
         """
         Execute bash command in container.
@@ -150,6 +195,7 @@ class DockerManager:
                 "stdout": "",
                 "stderr": str(e),
                 "exit_code": 1,
+                "_phase2_meta": {"docker_error": True},
             }
 
     
@@ -160,11 +206,37 @@ class DockerManager:
         Args:
             container: Container object
         """
-        try:
-            container.remove(force=True)
-            logger.debug(f"Removed container: {container.id[:12]}")
-        except Exception as e:
-            logger.warning(f"Failed to cleanup container: {e}")
+        if container is None:
+            return True
+        container_id = getattr(container, "id", None)
+        delays = (0, 0.5, 1.5, 3, 6, 12)
+        for attempt, delay in enumerate(delays, start=1):
+            if delay:
+                time.sleep(delay)
+            try:
+                container.remove(force=True)
+                logger.debug(f"Removed container: {str(container_id)[:12]}")
+                return True
+            except docker.errors.NotFound:
+                return True
+            except Exception as exc:
+                # The daemon queues requests under high worker counts. A timed
+                # out DELETE can still have succeeded, so distinguish that
+                # from a live container before retrying (or reporting a leak).
+                try:
+                    self.client.containers.get(container_id)
+                except docker.errors.NotFound:
+                    return True
+                except Exception as inspect_exc:
+                    logger.warning(
+                        "Could not verify cleanup of container %s after attempt %d: %s; inspect: %s",
+                        str(container_id)[:12], attempt, exc, inspect_exc)
+                    continue
+                logger.warning("Container cleanup attempt %d/%d failed for %s: %s",
+                               attempt, len(delays), str(container_id)[:12], exc)
+        logger.error("Container %s remains after %d cleanup attempts",
+                     str(container_id)[:12], len(delays))
+        return False
 
     def close(self):
         self.client.close()
