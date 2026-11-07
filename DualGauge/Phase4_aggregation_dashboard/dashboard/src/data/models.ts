@@ -1,3 +1,8 @@
+// WARNING: placeholder data. These are 9 hand-written models with n = 1..4
+// samples, not the published run (45 models, n = 302). Because the estimators
+// return 0 when k > n, the k selector silently renders 0% for k > 4.
+// Regenerate from the Phase 4 metrics CSV before showing this to anyone.
+
 import { ModelRawData } from "../types/models";
 
 // Raw data from report.json containing n, c, s, sp values

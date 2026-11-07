@@ -52,6 +52,23 @@ A single CSV with one row per model containing:
 - `pass@k`, `secure@k`, `secure-pass@k` (overall and per-language)
 - Per-benchmark breakdown available in the per-benchmark metrics script
 
+### An empty cell means UNAVAILABLE, not zero
+
+A metric cell is **empty** when the run contains no sample eligible for that
+metric — for example `pass@k`, `secure@k_pass`, `secure_pass@k` and
+`func_test_pct` on a security-only re-judge such as the prompt-axis ablations.
+Reporting `0.0` there would read as "the model failed everything" for a
+category that was never measured, so the column is withheld instead.
+
+Downstream consumers must treat an empty cell as missing data rather than
+calling `float()` on it, and must not average it in as a zero. Eligibility is
+per sample and per category: a single sample with no tests in a category leaves
+only that category's denominator, so one such sample does not blank the column
+for the whole model.
+
+The same convention applies to the per-benchmark `metrics.json` files and the
+`metrics_k<k>_<model>.json` reports, where an unavailable metric is `null`.
+
 ## Dashboard
 
 An interactive Next.js dashboard for visualizing results.

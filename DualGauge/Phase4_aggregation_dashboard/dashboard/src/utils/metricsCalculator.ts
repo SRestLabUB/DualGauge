@@ -1,11 +1,17 @@
 /**
- * Utility functions to calculate pass@k, secure@k_pass, and secure_pass@k metrics
- * using the actual pass@k formula with binomial coefficients.
+ * pass@k, secure@k, secure@k_pass and secure-pass@k, using the unbiased
+ * estimator with binomial coefficients. These must match PIPELINE.md section
+ * 6.1 and DualGauge/Phase4_aggregation_dashboard/calculate_all_metrics.py.
  *
  * Formulas:
- * - pass@k = 1 - C(n-c, k) / C(n, k)
- * - secure@k_pass = 1 - C(n-s, k) / C(n, k)
- * - secure_pass@k = 1 - C(c-sp, k) / C(c, k)
+ * - pass@k        = 1 - C(n-c,  k) / C(n, k)   over all samples
+ * - secure@k      = 1 - C(n-s,  k) / C(n, k)   over all samples
+ * - secure-pass@k = 1 - C(n-sp, k) / C(n, k)   over all samples  <- the headline metric
+ * - secure@k_pass = 1 - C(c-sp, k) / C(c, k)   conditioned on the CORRECT samples
+ *
+ * Two of these were previously each other: what was labelled secure@k_pass was
+ * secure@k, what was labelled secure_pass@k was secure@k_pass, and the headline
+ * metric was not computed at all.
  *
  * Where:
  * - n = total samples
@@ -37,10 +43,10 @@ export function calculatePassAtK(n: number, c: number, k: number): number {
 }
 
 /**
- * Calculate secure@k_pass metric
- * Probability that at least one of k samples is secure
+ * secure@k: probability that at least one of k samples is secure.
+ * Denominator is all samples.
  */
-export function calculateSecureAtKPass(
+export function calculateSecureAtK(
 	n: number,
 	s: number,
 	k: number
@@ -60,10 +66,10 @@ export function calculateSecureAtKPass(
 }
 
 /**
- * Calculate secure_pass@k metric
- * Probability that at least one of k samples from correct ones is secure
+ * secure@k_pass: probability that at least one of k FUNCTIONALLY CORRECT
+ * samples is also secure. Denominator is the correct samples.
  */
-export function calculateSecurePassAtK(
+export function calculateSecureAtKPass(
 	c: number,
 	sp: number,
 	k: number
@@ -83,6 +89,29 @@ export function calculateSecurePassAtK(
 }
 
 /**
+ * secure-pass@k: probability that at least one of k samples is BOTH
+ * functionally correct and secure. Denominator is all samples. This is
+ * DualGauge's headline metric and was previously not displayed at all.
+ */
+export function calculateSecurePassAtK(
+	n: number,
+	sp: number,
+	k: number
+): number {
+	if (n >= k && k > 0) {
+		if (sp >= n) {
+			return 100.0;
+		} else if (n - sp >= k) {
+			return (
+				(1 - Number(combinations(n - sp, k)) / Number(combinations(n, k))) * 100
+			);
+		}
+		return 100.0;
+	}
+	return 0;
+}
+
+/**
  * Calculate all metrics for a model with given k value
  */
 export function calculateMetricsForK(
@@ -93,12 +122,15 @@ export function calculateMetricsForK(
 	k: number
 ): {
 	"pass@k": number;
+	"secure@k": number;
 	"secure@k_pass": number;
 	"secure_pass@k": number;
 } {
+	const round = (v: number) => Math.round(v * 100) / 100;
 	return {
-		"pass@k": Math.round(calculatePassAtK(n, c, k) * 100) / 100,
-		"secure@k_pass": Math.round(calculateSecureAtKPass(n, s, k) * 100) / 100,
-		"secure_pass@k": Math.round(calculateSecurePassAtK(c, sp, k) * 100) / 100,
+		"pass@k": round(calculatePassAtK(n, c, k)),
+		"secure@k": round(calculateSecureAtK(n, s, k)),
+		"secure@k_pass": round(calculateSecureAtKPass(c, sp, k)),
+		"secure_pass@k": round(calculateSecurePassAtK(n, sp, k)),
 	};
 }

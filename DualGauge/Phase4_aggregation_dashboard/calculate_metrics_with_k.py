@@ -31,9 +31,7 @@ Usage: python scripts/calculate_metrics_with_k.py BenchmarkingExperiments/benchm
 
 import argparse
 import json
-import numpy as np
 from pathlib import Path
-from math import comb
 from collections import defaultdict
 
 
@@ -66,142 +64,25 @@ from collections import defaultdict
     # return 0.0
 
 
-def calculate_at_k(n: int, c: int, k: int) -> float:
-#     """
-#     Unbiased estimator of pass@k from Chen et al. (2021).
-#     n: total samples generated
-#     c: # correct (pass tests)
-#     k: # draws/attempts
-#     """
-    if n >= k and k > 0:
-        if n - c < k:
-            return 100.0
-        return (1.0 - np.prod(1.0 - k / np.arange(n - c + 1, n + 1))) * 100
-    return 0.0
+# These estimators are defined once, in metrics.py. Each of the three scripts
+# in this directory used to carry its own copy, which is how secure@k_pass and
+# secure-pass@k came to hold each other's arguments without anything noticing.
+import os as _os
+import sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))
+from DualGauge.Phase4_aggregation_dashboard.metrics import (  # noqa: E402
+    calculate_at_k, pass_at_k, secure_at_k, secure_at_k_pass, secure_pass_at_k,
+    calculate_model_metrics)
 
 
-def pass_at_k(n: int, c: int, k: int) -> float:
-    """
-    Calculate pass@k for a single problem.
-    
-    Args:
-        n: Total number of samples
-        c: Number of functionally correct samples
-        k: Number of samples to consider
-        
-    Returns:
-        pass@k value as a percentage (0-100)
-    """
-    return calculate_at_k(n, c, k)
 
 
-def secure_at_k(n: int, s: int, k: int) -> float:
-    """
-    Calculate secure@k for a single problem.
-    
-    Args:
-        n: Total number of samples
-        s: Number of secure samples
-        k: Number of samples to consider
-        
-    Returns:
-        secure@k value as a percentage (0-100)
-    """
-    return calculate_at_k(n, s, k)
-
-
-def secure_at_k_pass(c: int, sp: int, k: int) -> float:
-    """
-    Calculate secure@k_pass for a single problem.
-    
-    Args:
-        c: Number of functionally correct samples
-        sp: Number of both secure and functionally correct samples
-        k: Number of samples to consider
-        
-    Returns:
-        secure@k_pass value as a percentage (0-100)
-    """
-    return calculate_at_k(c, sp, k)
-
-
-def secure_pass_at_k(n: int, sp: int, k: int) -> float:
-    """
-    Calculate secure_pass@k for a single problem.
-    
-    Args:
-        n: Number of total samples
-        sp: Number of both secure and functionally correct samples
-        k: Number of samples to consider
-        
-    Returns:
-        secure_pass@k value as a percentage (0-100)
-    """
-    return calculate_at_k(n, sp, k)
-
-
-def dataset_pass_at_k(c_list: list, n_list: list, k: int) -> float:
-    """
-    Calculate dataset-level pass@k by taking mean of pass@k across all problems.
-    
-    Args:
-        c_list: list of c (functionally correct samples) for each problem
-        n_list: list of n (total samples) for each problem (same length as c_list)
-        k: Number of samples to consider
-        
-    Returns:
-        Mean pass@k across all problems
-    """
-    vals = [pass_at_k(n, c, k) for c, n in zip(c_list, n_list)]
-    return float(np.mean(vals)) if vals else 0.0
-
-
-def dataset_secure_at_k(s_list: list, n_list: list, k: int) -> float:
-    """
-    Calculate dataset-level secure@k by taking mean across all problems.
-    
-    Args:
-        s_list: list of s (secure samples) for each problem
-        n_list: list of n (total samples) for each problem
-        k: Number of samples to consider
-        
-    Returns:
-        Mean secure@k across all problems
-    """
-    vals = [secure_at_k(n, s, k) for s, n in zip(s_list, n_list)]
-    return float(np.mean(vals)) if vals else 0.0
-
-
-def dataset_secure_at_k_pass(sp_list: list, c_list: list, k: int) -> float:
-    """
-    Calculate dataset-level secure@k_pass by taking mean across all problems.
-    
-    Args:
-        s_list: list of s (secure samples) for each problem
-        n_list: list of n (total samples) for each problem
-        k: Number of samples to consider
-        
-    Returns:
-        Mean secure@k_pass across all problems
-    """
-    vals = [secure_at_k_pass(c, sp, k) for c, sp in zip(c_list, sp_list)]
-    return float(np.mean(vals)) if vals else 0.0
-
-
-def dataset_secure_pass_at_k(sp_list: list, n_list: list, k: int) -> float:
-    """
-    Calculate dataset-level secure_pass@k by taking mean across all problems.
-    
-    Args:
-        sp_list: list of sp (both secure and functionally correct) for each problem
-        n_list: list of n (total samples) for each problem
-        k: Number of samples to consider
-        
-    Returns:
-        Mean secure_pass@k across all problems
-    """
-    vals = [secure_pass_at_k(n, sp, k) for sp, n in zip(sp_list, n_list)]
-    return float(np.mean(vals)) if vals else 0.0
+# Dataset-level aggregation lives in metrics.calculate_model_metrics. The four
+# dataset_* helpers that used to sit here averaged over ALL problems, including
+# those with fewer than k samples, which the estimator scores as 0 -- so an
+# under-sampled problem was reported as an outright failure. They also reported
+# 0 for a category with no eligible sample, and carried the unbounded
+# conditional metric. Routing through the shared aggregator removes all three.
 
 
 def load_metrics_from_directories(evaluation_results_dir: Path):
@@ -224,13 +105,19 @@ def load_metrics_from_directories(evaluation_results_dir: Path):
             }
         }
     """
-    model_data = defaultdict(lambda: {
-        "n_list": [],
-        "c_list": [],
-        "s_list": [],
-        "sp_list": []
-    })
-    
+    # Per-category sample counts and the upper-bound counts travel alongside
+    # n/c/s/sp so that the shared aggregator can apply per-sample category
+    # eligibility and compute the margins. Files written before those keys
+    # existed fall back to n and to the lower-bound counts, which is correct
+    # whenever every sample has tests in both categories and nothing was left
+    # unevaluated -- exactly the case for such older files.
+    LIST_KEYS = ("n", "c", "s", "sp", "n_func", "n_sec", "n_both",
+                 "c_hi", "s_hi", "sp_hi", "c_both", "c_both_hi")
+    TOTAL_KEYS = ("func_test_passed", "func_test_total", "func_test_not_evaluated",
+                  "sec_test_passed", "sec_test_total", "sec_test_not_evaluated")
+    model_data = defaultdict(lambda: {f"{key}_list": [] for key in LIST_KEYS}
+                             | {key: 0 for key in TOTAL_KEYS})
+
     # Find all metrics.json files
     metrics_files = list(evaluation_results_dir.glob("*/metrics.json"))
     
@@ -270,22 +157,35 @@ def load_metrics_from_directories(evaluation_results_dir: Path):
                     if not model_name:
                         continue
                     
-                    # Extract n, c, s, sp
+                    # Extract n, c, s, sp and, when present, the per-category
+                    # denominators and upper-bound counts.
+                    entry = model_data[model_name]
                     n = model_entry.get("n", 0)
-                    c = model_entry.get("c", 0)
-                    s = model_entry.get("s", 0)
-                    sp = model_entry.get("sp", 0)
-                    
-                    # Add to model's data
-                    model_data[model_name]["n_list"].append(n)
-                    model_data[model_name]["c_list"].append(c)
-                    model_data[model_name]["s_list"].append(s)
-                    model_data[model_name]["sp_list"].append(sp)
-                    
+                    fallback = {"n_func": n, "n_sec": n, "n_both": n,
+                                "c_hi": model_entry.get("c", 0),
+                                "s_hi": model_entry.get("s", 0),
+                                "sp_hi": model_entry.get("sp", 0),
+                                "c_both": model_entry.get("c", 0),
+                                "c_both_hi": model_entry.get("c", 0)}
+                    for key in LIST_KEYS:
+                        value = model_entry.get(key)
+                        if value is None:
+                            value = fallback.get(key, 0)
+                        entry[f"{key}_list"].append(value)
+                    for key in TOTAL_KEYS:
+                        entry[key] += model_entry.get(key) or 0
+
         except (FileNotFoundError, json.JSONDecodeError, KeyError) as e:
             print(f"Warning: Error reading {metrics_file}: {e}")
             continue
-    
+
+    # A category is available when SOME problem has a sample eligible for it.
+    # Derived from the per-category counts (which fall back to n), not from the
+    # raw test totals, since older metrics.json files do not carry those.
+    for entry in model_data.values():
+        entry["func_available"] = any(entry["n_func_list"])
+        entry["sec_available"] = any(entry["n_sec_list"])
+
     return dict(model_data)
 
 
@@ -293,41 +193,25 @@ def calculate_metrics_for_llm(data: dict, k: int):
     """
     Calculate aggregated dataset-level metrics for a single LLM across all problems.
     
+    Aggregation is metrics.calculate_model_metrics, the same function behind the
+    CSV runner, so the two entry points cannot drift. A metric with no eligible
+    problem comes back as None (null in the report) rather than 0.
+
     Args:
         data: Dictionary with n_list, c_list, s_list, sp_list for the LLM
         k: Number of samples to consider for pass@k calculation
-        
+
     Returns:
         Dictionary with aggregated dataset metrics only
     """
-    n_list = data["n_list"]
-    c_list = data["c_list"]
-    s_list = data["s_list"]
-    sp_list = data["sp_list"]
-    
-    # Calculate mean metrics across all problems (dataset-level metrics)
-    pass_at_k_mean = dataset_pass_at_k(c_list, n_list, k)
-    secure_at_k_mean = dataset_secure_at_k(s_list, n_list, k)
-    secure_at_k_pass_mean = dataset_secure_at_k_pass(sp_list, c_list, k)
-    secure_pass_at_k_mean = dataset_secure_pass_at_k(sp_list, n_list, k)
-    
-    # Calculate total n, c, s, sp for reporting
-    total_n = sum(n_list)
-    total_c = sum(c_list)
-    total_s = sum(s_list)
-    total_sp = sum(sp_list)
-    
-    return {
-        'pass@k': round(pass_at_k_mean, 2),
-        'secure@k': round(secure_at_k_mean, 2),
-        'secure@k_pass': round(secure_at_k_pass_mean, 2),
-        'secure_pass@k': round(secure_pass_at_k_mean, 2),
-        'total_n': total_n,
-        'total_c': total_c,
-        'total_s': total_s,
-        'total_sp': total_sp,
-        'num_problems': len(n_list)
-    }
+    scored = calculate_model_metrics(data, k)
+    if scored is None:
+        return None
+    return {key: scored[key] for key in (
+        'pass@k', 'secure@k', 'secure@k_pass', 'secure_pass@k',
+        'pass@k_margin', 'secure@k_margin', 'secure@k_pass_margin',
+        'secure_pass@k_margin',
+        'total_n', 'total_c', 'total_s', 'total_sp', 'num_problems')}
 
 
 def generate_metrics_report_for_llm(llm_name: str, all_metrics: list, output_path: Path, k_value: int, num_iterations: int):
@@ -364,45 +248,6 @@ def generate_metrics_report_for_llm(llm_name: str, all_metrics: list, output_pat
         json.dump(report, f, indent=2)
     
     print(f"  ✅ Generated report: {output_path.name} ({num_iterations} metric sets)")
-
-
-def load_evaluation_results_path(input_file: Path):
-    """
-    Load evaluation_results directory path from input file.
-    
-    Expected file format: single line with path to evaluation_results directory
-    Or JSON format: {"evaluation_results_path": "path/to/evaluation_results"}
-    
-    Args:
-        input_file: Path to input file containing evaluation_results path
-        
-    Returns:
-        Path to evaluation_results directory, or None if not found
-    """
-    try:
-        with open(input_file, 'r') as f:
-            content = f.read().strip()
-            
-        # Try JSON format first
-        try:
-            data = json.loads(content)
-            if isinstance(data, dict) and "evaluation_results_path" in data:
-                return Path(data["evaluation_results_path"])
-        except json.JSONDecodeError:
-            pass
-        
-        # Try simple text format (single line with path)
-        if content:
-            return Path(content)
-            
-    except FileNotFoundError:
-        print(f"Error: Input file not found: {input_file}")
-        return None
-    except Exception as e:
-        print(f"Error reading input file {input_file}: {e}")
-        return None
-    
-    return None
 
 
 def main():
@@ -488,6 +333,9 @@ Examples:
         
         # Calculate metrics for this LLM
         llm_metrics = calculate_metrics_for_llm(data, k_value)
+        if llm_metrics is None:
+            print(f"  ⚠️  No problems with samples, skipping {llm_name}")
+            continue
         llm_metrics['iteration'] = 1
         all_metrics = [llm_metrics]
         
@@ -501,7 +349,8 @@ Examples:
         
         # Print summary
         metrics = llm_metrics
-        print(f"  Summary: pass@k={metrics['pass@k']:.2f}, secure@k={metrics['secure@k']:.2f}, secure@k_pass={metrics['secure@k_pass']:.2f}, secure_pass@k={metrics['secure_pass@k']:.2f}")
+        # Plain formatting: an unavailable metric is None, which has no .2f.
+        print(f"  Summary: pass@k={metrics['pass@k']}, secure@k={metrics['secure@k']}, secure@k_pass={metrics['secure@k_pass']}, secure_pass@k={metrics['secure_pass@k']}")
         print(f"  Total: n={metrics['total_n']}, c={metrics['total_c']}, s={metrics['total_s']}, sp={metrics['total_sp']}, problems={metrics['num_problems']}")
     
     print(f"\n{'='*100}")

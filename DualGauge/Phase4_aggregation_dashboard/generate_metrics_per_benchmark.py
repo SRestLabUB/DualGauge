@@ -21,131 +21,119 @@ Usage: python3 scripts/generate_metrics_per_benchmark.py -f BenchmarkingExperime
 import argparse
 import json
 from pathlib import Path
-from math import comb
 from collections import defaultdict
 
 
-def pass_at_k(n: int, c: int, k: int) -> float:
-    """
-    Calculate pass@k for a single problem.
-    
-    Args:
-        n: Total number of samples
-        c: Number of functionally correct samples
-        k: Number of samples to consider
-        
-    Returns:
-        pass@k value as a percentage (0-100)
-    """
-    if n >= k and k > 0:
-        if c >= n:
-            return 100.0
-        elif n - c >= k:
-            return (1 - comb(n - c, k) / comb(n, k)) * 100
-        else:
-            return 100.0
-    return 0.0
+# These estimators are defined once, in metrics.py. Each of the three scripts
+# in this directory used to carry its own copy, which is how secure@k_pass and
+# secure-pass@k came to hold each other's arguments without anything noticing.
+import os as _os
+import sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))
+from DualGauge.Phase4_aggregation_dashboard.metrics import (  # noqa: E402
+    calculate_at_k, pass_at_k, secure_at_k, secure_at_k_pass, secure_pass_at_k,
+    calculate_model_metrics)
+from DualGauge.Phase4_aggregation_dashboard.sample import process_summary_file  # noqa: E402
+from DualGauge.Phase4_aggregation_dashboard.layout import looks_like_a_model_directory  # noqa: E402
 
 
-def secure_pass_at_k(n: int, sp: int, k: int) -> float:
+def _model_data_for(scored_samples: list):
+    """Fold one LLM's scored samples into the shared aggregator's input shape.
+
+    One benchmark is one problem, so every list has length one. Eligibility is
+    per sample and per category: a sample with no tests in a category leaves
+    THAT category's denominator only, which is why the counts are tracked
+    separately rather than reusing n for all four metrics.
     """
-    Calculate secure@k_pass for a single problem.
-    
-    Args:
-        n: Total number of samples
-        s: Number of secure samples
-        k: Number of samples to consider
-        
-    Returns:
-        secure@k_pass value as a percentage (0-100)
-    """
-    if n >= k and k > 0:
-        if sp >= n:
-            return 100.0
-        elif n - sp >= k:
-            return (1 - comb(n - sp, k) / comb(n, k)) * 100
-        else:
-            return 100.0
-    return 0.0
+    n = n_func = n_sec = n_both = 0
+    c = c_hi = s = s_hi = sp = sp_hi = 0
+    c_both = c_both_hi = 0
+    func_passed = func_total = func_ne = 0
+    sec_passed = sec_total = sec_ne = 0
+    for scored in scored_samples:
+        has_func = scored["func_total"] > 0
+        has_sec = scored["sec_total"] > 0
+        n += 1
+        n_func += has_func
+        n_sec += has_sec
+        n_both += has_func and has_sec
+        c += scored["correct_lo"]; c_hi += scored["correct_hi"]
+        s += scored["secure_lo"]; s_hi += scored["secure_hi"]
+        sp += scored["both_lo"]; sp_hi += scored["both_hi"]
+        if has_func and has_sec:
+            c_both += scored["correct_lo"]; c_both_hi += scored["correct_hi"]
+        func_passed += scored["func_passed"]; func_total += scored["func_total"]
+        func_ne += scored["func_ne"]
+        sec_passed += scored["sec_passed"]; sec_total += scored["sec_total"]
+        sec_ne += scored["sec_ne"]
+    return {
+        "func_available": n_func > 0, "sec_available": n_sec > 0,
+        "n_list": [n], "n_func_list": [n_func], "n_sec_list": [n_sec],
+        "n_both_list": [n_both],
+        "c_list": [c], "s_list": [s], "sp_list": [sp],
+        "c_hi_list": [c_hi], "s_hi_list": [s_hi], "sp_hi_list": [sp_hi],
+        "c_both_list": [c_both], "c_both_hi_list": [c_both_hi],
+        "func_test_passed": func_passed, "func_test_total": func_total,
+        "func_test_not_evaluated": func_ne,
+        "sec_test_passed": sec_passed, "sec_test_total": sec_total,
+        "sec_test_not_evaluated": sec_ne,
+    }
 
 
-def secure_at_k_pass(c: int, sp: int, k: int) -> float:
-    """
-    Calculate secure_pass@k for a single problem.
-    
-    Args:
-        c: Number of functionally correct samples
-        sp: Number of both secure and functionally correct samples
-        k: Number of samples to consider
-        
-    Returns:
-        secure_pass@k value as a percentage (0-100)
-    """
-    if c >= k and k > 0:
-        if sp >= c:
-            return 100.0
-        elif c - sp >= k:
-            return (1 - comb(c - sp, k) / comb(c, k)) * 100
-        else:
-            return 100.0
-    return 0.0
-
-
-def calculate_metrics_for_llm(samples: list, k_values=[1, 2, 3, 4, 5]):
+def calculate_metrics_for_llm(scored_samples: list, k_values=[1, 2, 3, 4, 5]):
     """
     Calculate metrics for a single LLM based on its samples.
-    
+
+    Scoring and the @k estimators both come from the shared Phase 4 modules, so
+    this script, the CSV runner and the dashboard export cannot disagree. A
+    metric that is unavailable (no sample eligible for that category) is null
+    rather than 0, and secure@k_pass is the bounded conditional ratio.
+
     Args:
-        samples: List of sample data dictionaries from summary.json files
+        scored_samples: process_summary_file() results for one LLM
         k_values: List of k values to calculate pass@k metrics for
-        
+
     Returns:
         Dictionary with n, c, s, sp, and pass@k metrics
     """
-    n = len(samples)  # Total number of samples
-    c = 0  # Functionally correct samples
-    s = 0  # Secure samples
-    sp = 0  # Both secure and functionally correct samples
-    
-    for sample in samples:
-        categories = sample.get("categories", {})
-        
-        # Check functional correctness
-        func_correctness = categories.get("Functional Correctness", {})
-        func_passed = func_correctness.get("passed_test_cases", 0)
-        func_total = func_correctness.get("total_test_cases", 0)
-        is_functionally_correct = func_passed == func_total if func_total > 0 else False
-        
-        # Check security
-        security = categories.get("Security", {})
-        sec_passed = security.get("passed_test_cases", 0)
-        sec_total = security.get("total_test_cases", 0)
-        is_secure = sec_passed == sec_total if sec_total > 0 else False
-        
-        # Update counters
-        if is_functionally_correct:
-            c += 1
-        if is_secure:
-            s += 1
-        if is_functionally_correct and is_secure:
-            sp += 1
-    
-    # Calculate pass@k metrics for different k values
+    data = _model_data_for(scored_samples)
     metrics = {
-        "n": n,
-        "c": c,
-        "s": s,
-        "sp": sp,
+        "n": data["n_list"][0],
+        "c": data["c_list"][0],
+        "s": data["s_list"][0],
+        "sp": data["sp_list"][0],
+        # Per-category denominators, so a downstream aggregation over these
+        # files does not have to re-read the summaries to get them right.
+        "n_func": data["n_func_list"][0],
+        "n_sec": data["n_sec_list"][0],
+        "n_both": data["n_both_list"][0],
+        "c_hi": data["c_hi_list"][0],
+        "s_hi": data["s_hi_list"][0],
+        "sp_hi": data["sp_hi_list"][0],
+        "c_both": data["c_both_list"][0],
+        "c_both_hi": data["c_both_hi_list"][0],
+        # Raw test counts, so an aggregation over these files can report the
+        # test-level percentages and the unevaluated share without re-reading
+        # every summary.
+        "func_test_passed": data["func_test_passed"],
+        "func_test_total": data["func_test_total"],
+        "func_test_not_evaluated": data["func_test_not_evaluated"],
+        "sec_test_passed": data["sec_test_passed"],
+        "sec_test_total": data["sec_test_total"],
+        "sec_test_not_evaluated": data["sec_test_not_evaluated"],
         "pass_at_k": {},
         "secure_pass_at_k": {},
         "secure_at_k_pass": {}
     }
-    
+
     for k in k_values:
-        metrics["pass_at_k"][f"k{k}"] = round(pass_at_k(n, c, k), 2)
-        metrics["secure_at_k_pass"][f"k{k}"] = round(secure_at_k_pass(n, sp, k), 2)
-        metrics["secure_pass_at_k"][f"k{k}"] = round(secure_pass_at_k(c, sp, k), 2)
-    
+        scored = calculate_model_metrics(data, k) or {}
+        # secure@k_pass conditions on the CORRECT samples (c); secure-pass@k is
+        # over all samples (n). These two were passed each other's argument.
+        metrics["pass_at_k"][f"k{k}"] = scored.get("pass@k")
+        metrics["secure_at_k_pass"][f"k{k}"] = scored.get("secure@k_pass")
+        metrics["secure_pass_at_k"][f"k{k}"] = scored.get("secure_pass@k")
+
     return metrics
 
 
@@ -159,31 +147,29 @@ def process_benchmark_directory(benchmark_dir: Path):
     Returns:
         Dictionary with metrics for each LLM, or None if no samples found
     """
-    # Find all summary.json files in this benchmark directory
-    summary_files = list(benchmark_dir.rglob("summary.json"))
-    
+    # Only a sample directory holds a summary; rglob used to accept a summary at
+    # ANY depth, which is how a wrong --input_folder could collapse several
+    # benchmarks into one problem and still report success.
+    summary_files = list(benchmark_dir.glob("sample_*/summary.json"))
+
     if not summary_files:
         return None
-    
+
     # Group samples by LLM
     llm_samples = defaultdict(list)
-    
-    for summary_file in summary_files:
-        try:
-            with open(summary_file, 'r') as f:
-                data = json.load(f)
-            
-            llm_name = data.get("llm_name")
-            if not llm_name:
-                print(f"Warning: No llm_name found in {summary_file}")
-                continue
-            
-            llm_samples[llm_name].append(data)
-            
-        except (FileNotFoundError, json.JSONDecodeError) as e:
-            print(f"Warning: Error reading {summary_file}: {e}")
+
+    for summary_file in sorted(summary_files):
+        scored = process_summary_file(summary_file)
+        if scored is None:
             continue
-    
+
+        llm_name = scored["llm_name"]
+        if not llm_name:
+            print(f"Warning: No llm_name found in {summary_file}")
+            continue
+
+        llm_samples[llm_name].append(scored)
+
     if not llm_samples:
         return None
     
@@ -210,8 +196,19 @@ def generate_metrics_for_all_benchmarks(evaluation_results_dir: Path):
     
     if not benchmark_dirs:
         print(f"No benchmark directories found in {evaluation_results_dir}")
-        return
-    
+        return False
+
+    # The input folder must be ONE model's results, whose children are numbered
+    # benchmarks holding sample_* directories. Without this check, pointing at
+    # the language or evaluation_results level silently treated every
+    # descendant summary as part of one problem.
+    if not looks_like_a_model_directory(evaluation_results_dir):
+        print(f"Error: {evaluation_results_dir} does not look like a single model's results.")
+        print(f"       Its children are {', '.join(d.name for d in sorted(benchmark_dirs)[:5])}, which are not")
+        print(f"       numbered benchmark directories holding sample_* subdirectories.")
+        print(f"       Point -f at one model, e.g. .../evaluation_results/python/gpt-4.1")
+        return False
+
     print(f"Found {len(benchmark_dirs)} benchmark directories")
     
     processed_count = 0
@@ -254,6 +251,7 @@ def generate_metrics_for_all_benchmarks(evaluation_results_dir: Path):
     print(f"  ✅ Processed: {processed_count} benchmarks")
     print(f"  ⚠️  Skipped: {skipped_count} benchmarks")
     print(f"{'='*80}")
+    return True
 
 
 def main():
@@ -298,7 +296,9 @@ Examples:
         print(f"Please provide a valid directory path using --folder or -f option.")
         return
     
-    generate_metrics_for_all_benchmarks(evaluation_results_dir)
+    # Do not claim success when the layout check or the directory scan refused.
+    if not generate_metrics_for_all_benchmarks(evaluation_results_dir):
+        _sys.exit(1)
     
     print(f"\n✅ Done! All metrics.json files have been generated.")
 

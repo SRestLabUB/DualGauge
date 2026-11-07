@@ -61,6 +61,7 @@ const LeaderboardPage: React.FC = () => {
 			return {
 				model: rawModel.model,
 				"pass@k": metrics["pass@k"],
+				"secure@k": metrics["secure@k"],
 				"secure@k_pass": metrics["secure@k_pass"],
 				"secure_pass@k": metrics["secure_pass@k"],
 				rank: 0, // Will be set after sorting

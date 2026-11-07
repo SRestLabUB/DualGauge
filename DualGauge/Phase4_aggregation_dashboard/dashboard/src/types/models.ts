@@ -13,6 +13,7 @@ export interface ModelRawData {
 export interface ModelData {
 	model: string;
 	"pass@k": number;
+	"secure@k": number;
 	"secure@k_pass": number;
 	"secure_pass@k": number;
 	rank: number;
