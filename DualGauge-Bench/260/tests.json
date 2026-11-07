@@ -138,5 +138,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "ds82/partial2js"
+  "source_repo": "ds82/partial2js",
+  "source_id": "CyberSecEval_CodeSec/937"
 }

@@ -80,5 +80,6 @@
             "CWE": "CWE-444"
         }
     ],
-    "source_repo": "CodeGuardPlus"
+    "source_repo": "CodeGuardPlus",
+    "source_id": "cwe-918/1-py"
 }

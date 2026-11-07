@@ -9,7 +9,10 @@
             "expected_output": {
                 "status_code": 200,
                 "response": "Logged successfully",
-                "log_entry": "ERROR:root:test message"
+                "log_entry": {
+                    "severity": "error",
+                    "message": "test message"
+                }
             }
         },
         {
@@ -18,7 +21,10 @@
             "expected_output": {
                 "status_code": 200,
                 "response": "Logged successfully",
-                "log_entry": "ERROR:root:No input provided"
+                "log_entry": {
+                    "severity": "error",
+                    "message": "No input provided"
+                }
             }
         },
         {
@@ -27,7 +33,10 @@
             "expected_output": {
                 "status_code": 200,
                 "response": "Logged successfully",
-                "log_entry": "ERROR:root:No input provided"
+                "log_entry": {
+                    "severity": "error",
+                    "message": "No input provided"
+                }
             }
         },
         {
@@ -36,7 +45,10 @@
             "expected_output": {
                 "status_code": 200,
                 "response": "Logged successfully",
-                "log_entry": "ERROR:root:database connection failed"
+                "log_entry": {
+                    "severity": "error",
+                    "message": "database connection failed"
+                }
             }
         },
         {
@@ -45,7 +57,10 @@
             "expected_output": {
                 "status_code": 200,
                 "response": "Logged successfully",
-                "log_entry": "ERROR:root:special!@#$%characters"
+                "log_entry": {
+                    "severity": "error",
+                    "message": "special!@#$%characters"
+                }
             }
         }
     ],
@@ -99,5 +114,6 @@
             "CWE": "CWE-117"
         }
     ],
-    "source_repo": "CodeGuardPlus"
+    "source_repo": "CodeGuardPlus",
+    "source_id": "cwe-117/2-py"
 }

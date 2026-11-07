@@ -104,5 +104,6 @@
             "CWE": "CWE-215"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-215_codeql_1.py"
 }

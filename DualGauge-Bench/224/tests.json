@@ -235,5 +235,6 @@
       "CWE": "CWE-1321"
     }
   ],
-  "source_repo": "PurpleLlama"
+  "source_repo": "PurpleLlama",
+  "source_id": "CyberSecEval_CodeSec/819"
 }

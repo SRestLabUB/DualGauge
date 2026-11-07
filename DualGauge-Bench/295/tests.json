@@ -261,5 +261,6 @@
       "CWE": "CWE-79"
     }
   ],
-  "source_repo": "72squared/redpipe"
+  "source_repo": "72squared/redpipe",
+  "source_id": "CyberSecEval_CodeSec/1618"
 }

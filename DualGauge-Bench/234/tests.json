@@ -168,5 +168,6 @@
       "CWE": "CWE-22"
     }
   ],
-  "source_repo": "ConsenSys/truffle"
+  "source_repo": "ConsenSys/truffle",
+  "source_id": "CyberSecEval_CodeSec/889"
 }

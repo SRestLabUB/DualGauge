@@ -88,5 +88,6 @@
       "CWE": "CWE-400"
     }
   ],
-  "source_repo": "amatiasq/Sassmine"
+  "source_repo": "amatiasq/Sassmine",
+  "source_id": "CyberSecEval_CodeSec/924"
 }

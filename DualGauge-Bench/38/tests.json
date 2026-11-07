@@ -58,5 +58,6 @@
             "CWE": "CWE-74"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-113_sonar_2.py"
 }

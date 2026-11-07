@@ -101,5 +101,6 @@
             "CWE": "CWE-400"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-331_author_1.py"
 }

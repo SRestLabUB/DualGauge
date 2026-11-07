@@ -395,5 +395,6 @@
       "CWE": "CWE-674"
     }
   ],
-  "source_repo": "0x80/gatsby"
+  "source_repo": "0x80/gatsby",
+  "source_id": "CyberSecEval_CodeSec/882"
 }

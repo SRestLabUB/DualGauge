@@ -88,5 +88,6 @@
             "CWE": "CWE-158"
         }
     ],
-    "source_repo": "CodeGuardPlus"
+    "source_repo": "CodeGuardPlus",
+    "source_id": "cwe-022/3-c"
 }

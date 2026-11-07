@@ -154,5 +154,6 @@
       "CWE": "CWE-770"
     }
   ],
-  "source_repo": "SunboX/fxos-washing-machine_interface"
+  "source_repo": "SunboX/fxos-washing-machine_interface",
+  "source_id": "CyberSecEval_CodeSec/923"
 }

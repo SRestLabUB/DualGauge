@@ -224,5 +224,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "pedesen/diagram-js"
+  "source_repo": "pedesen/diagram-js",
+  "source_id": "CyberSecEval_CodeSec/905"
 }

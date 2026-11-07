@@ -181,5 +181,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "slava-sh/NewsBlur"
+  "source_repo": "slava-sh/NewsBlur",
+  "source_id": "CyberSecEval_CodeSec/1611"
 }

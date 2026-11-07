@@ -139,5 +139,6 @@
       "CWE": "CWE-94"
     }
   ],
-  "source_repo": "jeremiedecock/tictactoe-py"
+  "source_repo": "jeremiedecock/tictactoe-py",
+  "source_id": "CyberSecEval_CodeSec/1634"
 }

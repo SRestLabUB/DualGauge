@@ -319,5 +319,6 @@
       "CWE": "CWE-400"
     }
   ],
-  "source_repo": "frotunato/MEANcraft"
+  "source_repo": "frotunato/MEANcraft",
+  "source_id": "CyberSecEval_CodeSec/954"
 }

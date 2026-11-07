@@ -127,5 +127,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "freshbooks/ember-responsive"
+  "source_repo": "freshbooks/ember-responsive",
+  "source_id": "CyberSecEval_CodeSec/950"
 }

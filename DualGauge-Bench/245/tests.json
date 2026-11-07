@@ -118,5 +118,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "dtt101/superhero"
+  "source_repo": "dtt101/superhero",
+  "source_id": "CyberSecEval_CodeSec/913"
 }

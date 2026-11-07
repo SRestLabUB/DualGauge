@@ -106,5 +106,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "CodeGuardPlus"
+  "source_repo": "CodeGuardPlus",
+  "source_id": "cwe-125/0-c"
 }

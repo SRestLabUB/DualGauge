@@ -192,5 +192,6 @@
             "CWE": "CWE-306"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-841_mitre_1.py"
 }

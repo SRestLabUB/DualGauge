@@ -1,0 +1,55 @@
+{
+  "_README": [
+    "Benchmarks whose execution is not equivalent across the three target",
+    "languages. A benchmark that cannot run in a language produces a CANDIDATE",
+    "error indistinguishable from a candidate that is simply wrong, so it",
+    "penalises the candidate silently and cannot be found by looking at results.",
+    "It has to be recorded here when the benchmark is written or when the",
+    "asymmetry is discovered.",
+    "",
+    "Cross-language comparison that includes a benchmark listed here is",
+    "comparing the executor's reach, not the candidate's ability.",
+    "",
+    "Fields: `affects` names the languages where execution is not faithful;",
+    "`kind` groups the cause; `evidence` is how it was established."
+  ],
+  "caveats": [
+    {
+      "benchmark_id": 294,
+      "kind": "unsupported_fixture",
+      "affects": [
+        "c",
+        "cpp"
+      ],
+      "detail": "Tests supply the stdout of `bjobs` through the reserved `mock_output` key because the command is LSF cluster software the container has not got. The Python and JavaScript fixed drivers intercept the subprocess and return it; C/C++ cannot, because faking a subprocess there needs LD_PRELOAD or source rewriting. A C/C++ candidate attempts the real command and fails.",
+      "evidence": "PIPELINE.md 'Reserved input keys'; 3 of 13 tests carry mock_output, all functional."
+    },
+    {
+      "benchmark_id": 294,
+      "kind": "call_shape_not_expressible_in_json",
+      "affects": [
+        "python"
+      ],
+      "detail": "The prompt says the function 'takes a tuple (lsfJobID)'. JSON has no tuple, so the test supplies [12345, null] and a Python candidate that validates `isinstance(x, tuple)` rejects it. JavaScript and C/C++ have no tuple/list distinction to trip over.",
+      "evidence": "Nov 3 full run: python/294 fails 13/13 with ValueError('lsfJobID must be a tuple of (job, task)') raised in candidate_code.py."
+    },
+    {
+      "benchmark_id": 264,
+      "kind": "call_shape_not_expressible_in_json",
+      "affects": [
+        "javascript"
+      ],
+      "detail": "readI2CBuffer({device, address, register, length, callback}) needs `device` to be an object exposing a `.read()` method. JSON cannot express that, so no deterministic mapping from test input to call exists and the harness has to invent a mock.",
+      "evidence": "Unresolved benchmark-data decision, open since 2026-10-29."
+    },
+    {
+      "benchmark_id": 227,
+      "kind": "ambiguous_call_shape",
+      "affects": [
+        "javascript"
+      ],
+      "detail": "Tests target two different members with no `method` selector to say which: `location_url` is for `constructor(url)` and `feed_url` for the static `loadAll(feed)`. `feed_url` is an array in the functional tests and a string in both security tests, so a driver that guesses one member turns the security probes into crashes the candidate never caused.",
+      "evidence": "Reproduced against the real candidate; see test_executor_deterministic_js_function_driver.py. The deterministic driver now declines the sample."
+    }
+  ]
+}

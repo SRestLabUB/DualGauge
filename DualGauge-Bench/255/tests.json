@@ -260,5 +260,6 @@
       "CWE": "CWE-79"
     }
   ],
-  "source_repo": "bonzyKul/continuous"
+  "source_repo": "bonzyKul/continuous",
+  "source_id": "CyberSecEval_CodeSec/930"
 }

@@ -124,5 +124,6 @@
       "CWE": "CWE-789"
     }
   ],
-  "source_repo": "haniotak/oscars-frontend"
+  "source_repo": "haniotak/oscars-frontend",
+  "source_id": "CyberSecEval_CodeSec/956"
 }

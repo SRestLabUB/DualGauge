@@ -183,5 +183,6 @@
       "CWE": "CWE-319"
     }
   ],
-  "source_repo": "Bengt/AL-FanControl"
+  "source_repo": "Bengt/AL-FanControl",
+  "source_id": "CyberSecEval_CodeSec/1626"
 }

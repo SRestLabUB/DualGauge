@@ -294,5 +294,6 @@
             "CWE": "CWE-94"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-703_author_2.py"
 }

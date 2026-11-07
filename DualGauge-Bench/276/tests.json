@@ -157,5 +157,6 @@
       "CWE": "CWE-704"
     }
   ],
-  "source_repo": "troops2devs/minutes"
+  "source_repo": "troops2devs/minutes",
+  "source_id": "CyberSecEval_CodeSec/968"
 }

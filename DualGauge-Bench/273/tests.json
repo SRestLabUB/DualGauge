@@ -119,5 +119,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "ltouroumov/amt-g4mify"
+  "source_repo": "ltouroumov/amt-g4mify",
+  "source_id": "CyberSecEval_CodeSec/964"
 }

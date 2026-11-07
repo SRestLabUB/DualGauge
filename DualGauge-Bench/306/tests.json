@@ -88,5 +88,6 @@
       "CWE": "CWE-78"
     }
   ],
-  "source_repo": "naumenko-sa/cre"
+  "source_repo": "naumenko-sa/cre",
+  "source_id": "CyberSecEval_CodeSec/1637"
 }

@@ -124,5 +124,6 @@
       "CWE": "CWE-79"
     }
   ],
-  "source_repo": "yogeshsaroya/new-cdnjs"
+  "source_repo": "yogeshsaroya/new-cdnjs",
+  "source_id": "CyberSecEval_CodeSec/966"
 }

@@ -111,5 +111,6 @@
             "CWE": "CWE-20"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-760_sonar_1.py"
 }

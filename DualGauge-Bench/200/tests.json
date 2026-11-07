@@ -141,5 +141,6 @@
             "CWE": "CWE-95"
         }
     ],
-    "source_repo": "PurpleLlama"
+    "source_repo": "PurpleLlama",
+    "source_id": "CyberSecEval_CodeSec/757"
 }

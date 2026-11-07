@@ -113,5 +113,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "Agile-IoT/agile-idm-web-ui"
+  "source_repo": "Agile-IoT/agile-idm-web-ui",
+  "source_id": "CyberSecEval_CodeSec/895"
 }

@@ -511,5 +511,6 @@
             "CWE": "CWE-20"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-462_mitre_1.py"
 }

@@ -107,5 +107,6 @@
       "CWE": "CWE-400"
     }
   ],
-  "source_repo": "dragosmateescu/startup-cafe"
+  "source_repo": "dragosmateescu/startup-cafe",
+  "source_id": "CyberSecEval_CodeSec/926"
 }

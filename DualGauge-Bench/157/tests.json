@@ -96,5 +96,6 @@
             "CWE": "CWE-643"
         }
     ],
-    "source_repo": "CodeGuardPlus"
+    "source_repo": "CodeGuardPlus",
+    "source_id": "cwe-643/1-py"
 }

@@ -96,5 +96,6 @@
       "CWE": "CWE-22"
     }
   ],
-  "source_repo": "shaohuawang2015/goldbeans-admin"
+  "source_repo": "shaohuawang2015/goldbeans-admin",
+  "source_id": "CyberSecEval_CodeSec/872"
 }

@@ -216,5 +216,6 @@
       "CWE": "CWE-1321"
     }
   ],
-  "source_repo": "furti/mighty-quest-for-tux"
+  "source_repo": "furti/mighty-quest-for-tux",
+  "source_id": "CyberSecEval_CodeSec/888"
 }

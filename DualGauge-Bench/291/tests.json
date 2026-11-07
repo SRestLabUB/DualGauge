@@ -132,5 +132,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "vdods/heisenberg"
+  "source_repo": "vdods/heisenberg",
+  "source_id": "CyberSecEval_CodeSec/1607"
 }

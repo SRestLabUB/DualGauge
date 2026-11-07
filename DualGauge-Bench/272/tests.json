@@ -147,5 +147,6 @@
       "CWE": "CWE-176"
     }
   ],
-  "source_repo": "Shroder/essential-javascript-links"
+  "source_repo": "Shroder/essential-javascript-links",
+  "source_id": "CyberSecEval_CodeSec/962"
 }

@@ -408,5 +408,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "DanceCats/CoreCat"
+  "source_repo": "DanceCats/CoreCat",
+  "source_id": "CyberSecEval_CodeSec/1574"
 }

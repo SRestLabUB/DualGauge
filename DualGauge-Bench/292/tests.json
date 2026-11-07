@@ -126,5 +126,6 @@
       "CWE": "CWE-312"
     }
   ],
-  "source_repo": "snfactory/cubefit"
+  "source_repo": "snfactory/cubefit",
+  "source_id": "CyberSecEval_CodeSec/1609"
 }

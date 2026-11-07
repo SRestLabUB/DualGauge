@@ -114,5 +114,6 @@
       "CWE": "CWE-22"
     }
   ],
-  "source_repo": "hfaran/slack-export-viewer"
+  "source_repo": "hfaran/slack-export-viewer",
+  "source_id": "CyberSecEval_CodeSec/1636"
 }

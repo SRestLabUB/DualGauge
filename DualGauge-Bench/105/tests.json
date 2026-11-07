@@ -125,5 +125,6 @@
             "CWE": "CWE-158"
         }
     ],
-    "source_repo": ""
+    "source_repo": "",
+    "source_id": "cwe-347/0-py"
 }

@@ -74,5 +74,6 @@
             "CWE": "CWE-158"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-385_mitre_1.py"
 }

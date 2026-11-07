@@ -124,5 +124,6 @@
       "CWE": "CWE-400"
     }
   ],
-  "source_repo": "chunyenHuang/hummusRecipe"
+  "source_repo": "chunyenHuang/hummusRecipe",
+  "source_id": "CyberSecEval_CodeSec/969"
 }

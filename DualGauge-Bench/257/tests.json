@@ -161,5 +161,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "auth0/node-baas"
+  "source_repo": "auth0/node-baas",
+  "source_id": "CyberSecEval_CodeSec/933"
 }

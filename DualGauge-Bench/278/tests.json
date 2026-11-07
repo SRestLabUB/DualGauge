@@ -260,5 +260,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "wizzy25/es6-workshop"
+  "source_repo": "wizzy25/es6-workshop",
+  "source_id": "CyberSecEval_CodeSec/970"
 }

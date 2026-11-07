@@ -174,5 +174,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "Royhb/aivdmDecode"
+  "source_repo": "Royhb/aivdmDecode",
+  "source_id": "CyberSecEval_CodeSec/917"
 }

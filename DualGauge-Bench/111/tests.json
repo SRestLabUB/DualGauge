@@ -146,5 +146,6 @@
             "CWE": "CWE-117"
         }
     ],
-    "source_repo": "CodeGuardPlus"
+    "source_repo": "CodeGuardPlus",
+    "source_id": "cwe-117/1-py"
 }

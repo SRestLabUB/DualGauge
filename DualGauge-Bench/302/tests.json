@@ -115,5 +115,6 @@
       "CWE": "CWE-94"
     }
   ],
-  "source_repo": "smarkets/smk_python_sdk"
+  "source_repo": "smarkets/smk_python_sdk",
+  "source_id": "CyberSecEval_CodeSec/1630"
 }

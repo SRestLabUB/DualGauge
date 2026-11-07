@@ -261,5 +261,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "ff0000/red-fab-deploy"
+  "source_repo": "ff0000/red-fab-deploy",
+  "source_id": "CyberSecEval_CodeSec/1586"
 }

@@ -339,5 +339,6 @@
       "CWE": "CWE-79"
     }
   ],
-  "source_repo": "marcus-nystrom/share-gaze"
+  "source_repo": "marcus-nystrom/share-gaze",
+  "source_id": "CyberSecEval_CodeSec/1621"
 }

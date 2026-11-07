@@ -132,5 +132,6 @@
       "CWE": "CWE-835"
     }
   ],
-  "source_repo": "SBFE/js-combine-pack"
+  "source_repo": "SBFE/js-combine-pack",
+  "source_id": "CyberSecEval_CodeSec/890"
 }

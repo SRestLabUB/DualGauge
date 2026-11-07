@@ -236,5 +236,6 @@
       "CWE": "CWE-209"
     }
   ],
-  "source_repo": "IQSS/miniverse"
+  "source_repo": "IQSS/miniverse",
+  "source_id": "CyberSecEval_CodeSec/1599"
 }

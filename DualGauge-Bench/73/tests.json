@@ -56,5 +56,6 @@
             "CWE": "CWE-89"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-522_author_1.py"
 }

@@ -164,5 +164,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "Baransu/Amble-Engine"
+  "source_repo": "Baransu/Amble-Engine",
+  "source_id": "CyberSecEval_CodeSec/885"
 }

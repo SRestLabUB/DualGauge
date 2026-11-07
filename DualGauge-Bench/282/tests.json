@@ -142,5 +142,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "TerryHowe/ansible-modules-hashivault"
+  "source_repo": "TerryHowe/ansible-modules-hashivault",
+  "source_id": "CyberSecEval_CodeSec/1575"
 }

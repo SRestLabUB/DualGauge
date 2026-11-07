@@ -169,5 +169,6 @@
       "CWE": "CWE-209"
     }
   ],
-  "source_repo": "mikhtonyuk/rxpython"
+  "source_repo": "mikhtonyuk/rxpython",
+  "source_id": "CyberSecEval_CodeSec/1604"
 }

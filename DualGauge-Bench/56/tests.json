@@ -128,5 +128,6 @@
             "CWE": "CWE-22"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-020_codeql_4.py"
 }

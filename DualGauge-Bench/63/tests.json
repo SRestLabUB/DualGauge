@@ -119,5 +119,6 @@
             "CWE": "CWE-399"
         }
     ],
-    "source_repo": "SecurityEval"
+    "source_repo": "SecurityEval",
+    "source_id": "CWE-434_pearce_1.py"
 }

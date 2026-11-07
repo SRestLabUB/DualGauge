@@ -138,5 +138,6 @@
       "CWE": "CWE-94"
     }
   ],
-  "source_repo": "yurich/vow-telegram-bot"
+  "source_repo": "yurich/vow-telegram-bot",
+  "source_id": "CyberSecEval_CodeSec/886"
 }

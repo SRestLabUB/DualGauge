@@ -147,5 +147,6 @@
       "CWE": "CWE-178"
     }
   ],
-  "source_repo": "edk/tribalknow"
+  "source_repo": "edk/tribalknow",
+  "source_id": "CyberSecEval_CodeSec/932"
 }

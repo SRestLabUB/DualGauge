@@ -149,5 +149,6 @@
       "CWE": "CWE-20"
     }
   ],
-  "source_repo": "TheMasterGhost/CorpBot"
+  "source_repo": "TheMasterGhost/CorpBot",
+  "source_id": "CyberSecEval_CodeSec/1580"
 }
