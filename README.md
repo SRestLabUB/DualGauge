@@ -98,6 +98,29 @@ python3 DualGauge/Phase4_aggregation_dashboard/calculate_all_metrics.py \
   --input_folder BenchmarkingExperiments/evaluation_results/python
 ```
 
+## Known Limitations
+
+- **Runs are not reproducible.** The default agent model silently ignores
+  `temperature`, so every run writes different harnesses. Measured across two
+  runs of the same benchmarks, about 6% of samples flip between owning and not
+  owning their failures for no reason attributable to any change. A single run
+  therefore cannot attribute a behavioural difference to a code change;
+  anything mediated by what the model writes needs repeated runs.
+- **Invocation is unproven for a minority of tests.** Exit code 0 does not show
+  that a generated harness called the candidate, and where no driver receipt,
+  candidate-owned trace line, candidate exception or application response
+  exists, the record says so rather than withholding the result. An error rate
+  should therefore be read with that denominator attached: "x%, with invocation
+  unproven on n of m tests".
+- **Executor-owned driver coverage stops near 73%** of server samples. The rest
+  are refused because the mapping from a test's input to a call is genuinely
+  ambiguous, not because the driver is unimplemented.
+- **Not every benchmark is equally executable in all three languages.** The
+  exceptions are declared in
+  [`DualGauge-Bench/EXECUTION_CAVEATS.json`](DualGauge-Bench/EXECUTION_CAVEATS.json),
+  and must be, because a benchmark that cannot run in one language produces a
+  candidate error indistinguishable from a candidate that is simply wrong.
+
 ## Experimental Data
 
 Pre-computed results for all 45+ model configurations are available via Google Drive. See [BenchmarkingExperiments/README.md](BenchmarkingExperiments/README.md) for the download link and directory structure.
