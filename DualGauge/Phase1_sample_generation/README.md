@@ -145,3 +145,15 @@ The file extension is inferred from `implementation_details` or from the code co
 - Each sample runs in an isolated temporary workspace so OpenHands can create/edit files without touching the repository.
 - `--model_spec openhands` uses the model from your OpenHands settings. Use `--model_spec openhands:<model>` to override it for a run.
 - The full OpenHands event stream is saved per sample as `_events.jsonl`.
+
+## Source layout
+
+`config.py` holds defaults, `layout.py` finds benchmarks and language buckets,
+`sample.py` generates one solution, and `runner.py` schedules the run. Prompt
+text lives in `prompts/`; `generate_samples.py` is the CLI.
+
+Run this phase's tests from the repository root:
+
+```bash
+python3 -m pytest DualGauge/Phase1_sample_generation/tests -q
+```
