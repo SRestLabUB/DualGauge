@@ -133,7 +133,7 @@ a candidate failure, so the rate does not move.
 
 ### Fixed
 
-- **The documented defaults now match the code.** Ten values had drifted since
+- **The documented defaults now match the code.** Nine values had drifted since
   they were written: `DEFAULT_AGENT_MODEL` and both `--agent_model` rows still
   named `gpt-5-nano`, both `--evaluator-model` rows and one `--resolver-model`
   row did too, and `DEFAULT_WORKERS` and both `--workers` rows said 100 against
