@@ -298,10 +298,29 @@ def _without_comments(source):
 def _code_only(source):
     """Strip comments and string literals so they cannot fake a definition.
 
+    Delegates to the single-pass scanner in `entrypoint`, which is the only
+    correct way to do this. The version that lived here stripped comments
+    first and string literals second, so the `//` inside
+
+        std::cout << "Server started at http://localhost:8080\\n";
+
+    was read as a line comment. Removing it left the quote unterminated, and
+    the string pass then matched from there to the next quote several lines
+    later -- taking `int main()` with it. Eight C/C++ server samples reported
+    `candidate_defines_main: false` while plainly defining one, which refused
+    them the deterministic harness and left them on the generated path.
+
+    This is the same bug as cpp/122's, fixed in `entrypoint._code_only` and
+    missed in this second copy of the logic. One scanner now, not two.
+
     Not for matching #include, whose path lives in a string literal and would
-    be erased here.
+    be erased here; use `_without_comments` for that.
     """
-    return _STRING_RE.sub('""', _without_comments(source))
+    from DualGauge.Phase2_agentic_executor.instruments.entrypoint import (
+        _code_only as _scan,
+    )
+
+    return _scan(source)
 
 
 def defines_main(source):
@@ -337,10 +356,19 @@ def build_plan(candidate_source, driver_source=None, language="cpp", instrumente
     """
     ext = source_extension(language)
     candidate_unit = ("instrumented_code" if instrumented else "candidate_code") + ext
-    # These names are part of the harness contract: the trace pass invokes
-    # ./trace_exec and the clean pass invokes ./a.out. Keep the build planner
-    # aligned with that executor-owned interface instead of asking each
-    # generated harness to guess executable names.
+    # These names are the harness contract. Every executor-written driver
+    # invokes ./a.out and ./trace_exec, so the build must write those, and
+    # EXECUTOR_BUILT_ARTIFACTS must own them or a missing one is charged to
+    # the candidate.
+    #
+    # Renaming the clean pass to a.out is not what broke the Nov 7 run; not
+    # TELLING the generated harnesses is. They had been compiling for
+    # themselves, to ./clean_exec, and the same commit that renamed this
+    # instructed them to run build_clean.sh instead without ever saying what
+    # it produces. They ran the script and then ./clean_exec, the compile
+    # succeeded, and 168 tests across 20 benchmarks died on a missing file
+    # with the binary sitting beside it. The contract in prompts/ now states
+    # both names; keep the three in step.
     output = "trace_exec" if instrumented else "a.out"
 
     candidate_has_main = defines_main(candidate_source)

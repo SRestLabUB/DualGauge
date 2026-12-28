@@ -881,6 +881,15 @@ def build_phase2_test_result(test, execution_result, language=None, duration_ms=
                 4000),
             "coverage_collected": coverage_collected,
             "harness_repaired": bool(execution_result.get("harness_repaired")),
+            # Which harness ran this test: "executor_driver" for one of our
+            # fixed drivers, "model_generated" otherwise. Driver coverage was
+            # only ever recomputed after the fact by probes reconstructing the
+            # gates, and one such probe rebuilt an entrypoint without
+            # input_delivery and reported that none of the 225 C++ clients
+            # were driven. Recording the fact at the point it is decided
+            # leaves nothing to reconstruct.
+            "harness_source": (execution_result.get("_phase2_meta") or {}).get(
+                "harness_source", "unknown"),
             "validator_parse_error": validator_parse_error,
             "teardown_timeout": teardown_timeout,
             # Recorded because attribution now depends on it: a timeout with no

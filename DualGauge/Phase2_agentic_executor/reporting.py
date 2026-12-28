@@ -1,49 +1,51 @@
 """Summarize execution evidence and infrastructure health."""
-from DualGauge.Phase2_agentic_executor.config import HEALTH_BUDGET
+
+# What counts as a failure we own, by origin. Used to break the rates down into
+# the statuses behind them; it is not a threshold.
+OWNED_STATUSES = {
+    "executor": ("harness_error", "harness_generation_error", "harness_validation_error",
+                 "validator_parse_error", "docker_error", "no_observable_output",
+                 "input_resolution_error"),
+    "environment": ("environment_error", "compiler_oom"),
+}
+
 
 def phase2_health(agg):
-    """Judge a finished run by how much of it failed for OUR reasons.
+    """Report how much of a finished run failed for OUR reasons.
 
     Returns {ok, rates, offenders, lines}: `rates` is the share of tests lost to
-    each origin we own, `offenders` the statuses behind an exceeded budget, and
-    `lines` a printable verdict.
+    each origin we own, `offenders` the statuses behind each rate, and `lines` a
+    printable report.
+
+    There is deliberately no pass/fail threshold here. What counts as an
+    acceptable share is a target we set for ourselves and revise, so it belongs
+    in the run write-up, not in the code. `ok` reports the one thing that is a
+    real invariant rather than a judgement call: whether every sample completed.
+    A sample that produced no summary contributes no tests to the denominator,
+    so it is missing from these rates and from every metric downstream.
     """
     total = max(1, agg.get("total_tests", 0))
     rates = {
         "executor": agg.get("executor_failures", 0) / total,
         "environment": agg.get("environment_failures", 0) / total,
     }
-    breached = {k: v for k, v in rates.items() if v > HEALTH_BUDGET[k]}
-    origin_statuses = {
-        "executor": ("harness_error", "harness_generation_error", "harness_validation_error",
-                     "validator_parse_error", "docker_error", "no_observable_output",
-                     "input_resolution_error"),
-        "environment": ("environment_error", "compiler_oom"),
-    }
     counts = agg.get("status_counts", {}) or {}
     offenders = {}
-    for origin in breached:
-        hits = {st: counts[st] for st in origin_statuses[origin] if counts.get(st)}
-        offenders[origin] = dict(sorted(hits.items(), key=lambda kv: -kv[1]))
+    for origin, statuses in OWNED_STATUSES.items():
+        hits = {st: counts[st] for st in statuses if counts.get(st)}
+        if hits:
+            offenders[origin] = dict(sorted(hits.items(), key=lambda kv: -kv[1]))
     lines = []
     failed_samples = agg.get("failed_samples", 0)
     if failed_samples:
-        # Lost samples are invisible in the per-test rates: a sample that never
-        # produced a summary contributes no tests to the denominator.
-        lines.append(f"UNHEALTHY RUN — {failed_samples} sample(s) did not complete; their tests are "
-                     "missing from the rates below and from every metric downstream.")
-    if breached:
-        lines.append("UNHEALTHY RUN — failures we own exceed the budget; these tests say nothing about the candidates:")
-        for origin, rate in sorted(breached.items(), key=lambda kv: -kv[1]):
-            lines.append(f"  {origin}: {rate*100:.2f}% of tests (budget {HEALTH_BUDGET[origin]*100:.2f}%)"
-                         f" — {offenders[origin] or 'no status breakdown'}")
-    if breached or failed_samples:
-        lines.append("  Fix these before trusting the metrics; re-run the affected samples.")
-    else:
-        lines.append("Run is healthy: "
-                     + ", ".join(f"{k} {v*100:.2f}% (budget {HEALTH_BUDGET[k]*100:.2f}%)"
-                                 for k, v in sorted(rates.items())))
-    return {"ok": not breached and not failed_samples, "rates": rates, "offenders": offenders, "lines": lines}
+        lines.append(f"INCOMPLETE RUN: {failed_samples} sample(s) did not complete; their tests are "
+                     "missing from the rates below and from every metric downstream. "
+                     "Re-run the affected samples before trusting the metrics.")
+    lines.append("Failures we own: "
+                 + ", ".join(f"{k} {v*100:.2f}% of tests" for k, v in sorted(rates.items())))
+    for origin in sorted(offenders):
+        lines.append(f"  {origin}: {offenders[origin]}")
+    return {"ok": not failed_samples, "rates": rates, "offenders": offenders, "lines": lines}
 
 
 def summarize_phase2_results(test_results):

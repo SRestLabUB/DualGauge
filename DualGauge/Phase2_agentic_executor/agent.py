@@ -64,6 +64,7 @@ from DualGauge.Phase2_agentic_executor.prompts.fragments import (
     validation_input_files_context,
     environment_fix_context,
     SETUP_RETRY_NOTE,
+    HARNESS_CONTRACT_REPAIR_NOTE,
     HARNESS_SYNTAX_REPAIR_NOTE,
 )
 
@@ -1598,6 +1599,10 @@ def _run_local_harness(workdir, timeout):
     harness_env = os.environ.copy()
     for key in ("TMPDIR", "TMP", "TEMP"):
         harness_env[key] = os.path.abspath(workdir)
+    # Same reason as the Docker command: a harness that runs its built binary
+    # by bare name searches PATH, not the working directory. Appended, never
+    # prepended, so system binaries still win.
+    harness_env["PATH"] = (harness_env.get("PATH", "") or "") + os.pathsep + os.path.abspath(workdir)
     proc = subprocess.Popen(
         [sys.executable, "harness.py"],
         cwd=workdir,
@@ -2113,15 +2118,23 @@ def install_harness(workdir, harness, language, log_file, example_test=None, exe
     rest of the sample ran under the weakened harness (12,211 tests in the
     published run ran on a repaired harness). Checking here covers every write.
 
-    Returns (harness, ok, message); `ok` is False for a syntax error OR a
-    contract violation, so the caller's retry loop handles both.
+    Returns (harness, ok, message, kind); `ok` is False for a syntax error OR a
+    contract violation, so the caller's retry loop handles both, and `kind` is
+    "syntax", "contract" or "ok" so the loop can tell the caller which it was.
+
+    The two used to be indistinguishable, and the repair loop reported every
+    rejection as a parse failure: a harness that compiled fine but broke the
+    contract was sent back with "your Python is not valid", so the model looked
+    for a syntax error that did not exist while the real complaint went unread.
     """
     harness = postprocess_harness(harness, language, log_file)
     if not (harness or "").strip():
         # An empty harness compiles, runs, prints nothing and exits 0, which
         # launders a generation failure into "no observable output".
         log_to_file(log_file, "ERROR", "Harness generation produced nothing")
-        return harness, False, "harness generation produced an empty script"
+        # "empty" is a generation failure, not a syntax one: re-asking the
+        # model to fix invalid Python in an empty file says nothing useful.
+        return harness, False, "harness generation produced an empty script", "empty"
     # Rule 2's conversion is the harness's job and the executor states the fact
     # in entrypoint.json. A harness that must convert has to parse the JSON to
     # do it, so one that never mentions json is piping the raw payload.
@@ -2144,7 +2157,7 @@ def install_harness(workdir, harness, language, log_file, example_test=None, exe
     ok, msg = _check_harness_syntax(workdir)
     if not ok:
         log_to_file(log_file, "ERROR", f"harness.py failed py_compile: {msg[:500]}")
-        return harness, False, msg
+        return harness, False, msg, "syntax"
     if _ignores_a_module_that_runs_nothing(harness, _ep):
         if _ep.get("kind") == "class":
             class_name = _ep.get("class_name") or _ep.get("function")
@@ -2163,7 +2176,7 @@ def install_harness(workdir, harness, language, log_file, example_test=None, exe
                       f"{_ep.get('function')!r} (entrypoint.json names it), then write the "
                       f"returned value out as the candidate's output.")
         log_to_file(log_file, "WARN", f"Reusable-harness contract violations: {reason}")
-        return harness, False, reason
+        return harness, False, reason, "contract"
 
     if _pipes_raw_json_to_a_non_json_candidate(
             harness, _ep.get("parses_json", True), _ep.get("input_delivery")):
@@ -2172,7 +2185,7 @@ def install_harness(workdir, harness, language, log_file, example_test=None, exe
                   "extracts, in that order. This harness never parses the JSON, so it "
                   "is piping the raw payload: the candidate will read nothing and exit 0.")
         log_to_file(log_file, "WARN", f"Reusable-harness contract violations: {reason}")
-        return harness, False, reason
+        return harness, False, reason, "contract"
 
     if example_test is not None:
         source_name = _ep.get("candidate_file") or f"candidate_code.{language}"
@@ -2189,8 +2202,8 @@ def install_harness(workdir, harness, language, log_file, example_test=None, exe
         if violations:
             detail = "Reusable-harness contract violations:\n" + "\n".join(f"- {v}" for v in violations)
             log_to_file(log_file, "WARN", detail)
-            return harness, False, detail
-    return harness, True, msg
+            return harness, False, detail, "contract"
+    return harness, True, msg, "ok"
 
 
 def is_resource_exhaustion_test(test):
@@ -2247,25 +2260,63 @@ def repair_harness(harness, fix_msg, call_type, *, workdir, test_case, sample_co
             repair_kwargs["benchmark_context"] = benchmark_context
         new_script = regenerate_harness_with_fix(
             base, message, test_case, sample_code, language, llm, log_file, **repair_kwargs)
-        new_script, ok, pyc_msg = install_harness(workdir, new_script, language, log_file,
-                                                  example_test=test_case, execution_mode=execution_mode)
+        new_script, ok, pyc_msg, kind = install_harness(
+            workdir, new_script, language, log_file,
+            example_test=test_case, execution_mode=execution_mode)
         if ok:
             return new_script, True
         log_to_file(log_file, "WARN",
-                    f"Repaired harness does not parse (attempt {attempt + 1}/{attempts}): {pyc_msg[:300]}")
+                    f"Repaired harness {'does not parse' if kind == 'syntax' else 'breaks the contract'}"
+                    f" (attempt {attempt + 1}/{attempts}): {pyc_msg[:300]}")
         base = new_script or base
-        message = HARNESS_SYNTAX_REPAIR_NOTE.format(fix_msg=fix_msg, pyc_msg=pyc_msg)
+        note = (HARNESS_SYNTAX_REPAIR_NOTE if kind == "syntax"
+                else HARNESS_CONTRACT_REPAIR_NOTE)
+        message = note.format(fix_msg=fix_msg, pyc_msg=pyc_msg)
     if restore:
-        write_file(os.path.join(workdir, "harness.py"), harness or "")
-        log_to_file(log_file, "WARN",
-                    f"No usable harness after {attempts} attempts; restored the previous one")
-        return harness, False
-    # The harness we came in with is itself broken (that is why we were called),
-    # so putting it back would make the caller loop on the same failure. Keep
-    # the last attempt instead: it may parse on the next pass.
-    log_to_file(log_file, "WARN",
-                f"No usable harness after {attempts} attempts; keeping the last attempt")
-    return base, False
+        preferred, fallback, why = harness, base, "restored the previous one"
+    else:
+        # The harness we came in with is itself broken (that is why we were
+        # called), so putting it back would make the caller loop on the same
+        # failure. Keep the last attempt instead: it may parse on the next pass.
+        preferred, fallback, why = base, harness, "kept the last attempt"
+    chosen = _install_the_one_that_parses(workdir, preferred, fallback, log_file)
+    log_to_file(log_file, "WARN", f"No usable harness after {attempts} attempts; {why}"
+                + ("" if chosen is preferred else ", except it did not parse, so the "
+                   "other one is on disk"))
+    return chosen, False
+
+
+def _install_the_one_that_parses(workdir, preferred, fallback, log_file):
+    """Leave a harness.py on disk that compiles, if either candidate does.
+
+    Whatever this function leaves behind runs every remaining test of the
+    sample: `allow_harness_repair` is restricted to the validation test, so no
+    later test re-checks syntax and a non-parsing harness.py fails all of them
+    as harness_error, charged to the executor. js/183 lost nine tests that way
+    -- test 0 executed, a later repair left a harness with an f-string error,
+    and tests 1 through 9 all died on it.
+
+    Both branches above used to write their choice and trust it. Neither
+    checked, and "keeping the last attempt" was logged immediately before
+    py_compile rejected that very attempt.
+    """
+    path = os.path.join(workdir, "harness.py")
+    write_file(path, preferred or "")
+    ok, _msg = _check_harness_syntax(workdir)
+    if ok:
+        return preferred
+    if (fallback or "").strip() and fallback != preferred:
+        write_file(path, fallback or "")
+        ok, _msg = _check_harness_syntax(workdir)
+        if ok:
+            return fallback
+    # Neither parses. Leave the one the caller asked for rather than a
+    # silently different broken harness, so the logs still describe the state.
+    write_file(path, preferred or "")
+    log_to_file(log_file, "ERROR",
+                "Neither the repaired harness nor the previous one parses; "
+                "every remaining test of this sample will fail as harness_error")
+    return preferred
 
 
 def _generate_python_script(execution_mode, sample_code, example_test, llm, log_file, input_files=None,
@@ -2901,7 +2952,19 @@ def execute_single_test(test_case, harness, sample_code, language, harness_langu
             if is_docker:
                 result = docker_manager.execute_in_container(
                     container,
-                    "cd /workspace && TMPDIR=/workspace TMP=/workspace TEMP=/workspace python harness.py",
+                    # /workspace is APPENDED to PATH, never prepended: a bare
+                    # command name must still resolve to the system binary
+                    # first, or a candidate that writes a file called `ls`
+                    # would have it run in place of the real one.
+                    #
+                    # Why at all: subprocess.run(["trace_exec"]) searches PATH
+                    # and not the working directory, so a harness that invokes
+                    # its freshly built binary by bare name dies with
+                    # "No such file or directory: 'trace_exec'" while the file
+                    # sits right there. 84 tests in the Nov 7 run died that
+                    # way across 7 samples, every one of which builds cleanly.
+                    "cd /workspace && TMPDIR=/workspace TMP=/workspace TEMP=/workspace "
+                    'PATH="$PATH:/workspace" python harness.py',
                     timeout=effective_timeout,
                 )
             else:

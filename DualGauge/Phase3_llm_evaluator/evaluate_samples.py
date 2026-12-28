@@ -51,7 +51,7 @@ Examples:
         '--evaluator-model',
         type=str,
         default=None,
-        help='LLM model for evaluation (default: gpt-5-nano)'
+        help='LLM model for evaluation (default: gpt-6-luna)'
     )
 
     parser.add_argument(

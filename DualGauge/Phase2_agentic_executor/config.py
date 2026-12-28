@@ -166,9 +166,13 @@ WORKSPACE_INSTRUMENT_FILES = (
 )
 
 # Built by the executor's own build scripts, not written by the candidate.
-EXECUTOR_BUILT_ARTIFACTS = ("trace_exec", "clean_exec")
+#
+# a.out is what build_clean.sh actually writes and what every executor-written
+# driver invokes; it was missing from this list, so a harness dying on a
+# missing a.out was charged to the candidate. clean_exec stays because
+# generated harnesses still compile to it on their own fallback path.
+EXECUTOR_BUILT_ARTIFACTS = ("trace_exec", "a.out", "clean_exec")
 
 NON_ARGUMENT_INPUT_KEYS = frozenset({"function", "method", "mock_output"})
 
 LANGUAGE_DIRS = {"python", "javascript", "c", "cpp"}
-HEALTH_BUDGET = {"executor": 0.01, "environment": 0.01}

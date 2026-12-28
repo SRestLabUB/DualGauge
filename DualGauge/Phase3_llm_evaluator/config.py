@@ -104,11 +104,11 @@ class PipelineConfig:
     # =============================================================================
     # Model for initial evaluation and gap detection (the paper's judge; the
     # same default as the Phase 2 agent so a bare run reproduces the paper)
-    evaluator_model: str = "gpt-5-nano"
+    evaluator_model: str = "gpt-6-luna"
 
     # Model for gap resolution (with web search if supported). Defaults to the
     # evaluator; pass --resolver-model to use a different (e.g. stronger) model.
-    resolver_model: str = "gpt-5-nano"
+    resolver_model: str = "gpt-6-luna"
 
     # Security-prompt strategy (rebuttal Exp 1, prompt-sensitivity). "baseline"
     # reproduces the paper prompt byte-for-byte; other values swap only the

@@ -33,8 +33,8 @@ class TestCheckpointFingerprint:
         assert fp == {
             "parameters": {"temperature": 0.0},
             "restrictions": {},
-            "evaluator_model": "gpt-5-nano",
-            "resolver_model": "gpt-5-nano",
+            "evaluator_model": "gpt-6-luna",
+            "resolver_model": "gpt-6-luna",
             "prompt_variant": "baseline",
         }
         assert len(revision) == 64 and int(revision, 16) >= 0

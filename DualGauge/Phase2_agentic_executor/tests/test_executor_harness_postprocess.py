@@ -268,7 +268,7 @@ driver = "const scriptName = testCase.input; const mod = require(scriptName);"
 
     def test_install_harness_adds_runtime_node_guard(self, tmp_path):
         (tmp_path / "entrypoint.json").write_text("{}", encoding="utf-8")
-        harness, ok, _ = agent.install_harness(
+        harness, ok, _, _kind = agent.install_harness(
             str(tmp_path), "import subprocess\nprint('ready')\n", "js",
             str(tmp_path / "phase2.log"))
         assert ok

@@ -259,7 +259,7 @@ def test_fixed_wrapper_runs_both_passes_and_collects_trace(tmp_path):
     (tmp_path / "test_case.json").write_text(
         json.dumps({"input": {"value": 9}}), encoding="utf-8")
     shutil.copyfile(DRIVER, tmp_path / DRIVER.name)
-    harness, ok, message = install_harness(
+    harness, ok, message, _kind = install_harness(
         str(tmp_path), deterministic_function_harness(), "js",
         str(tmp_path / "execution.log"), example_test={"input": {"value": 9}},
         execution_mode="client")

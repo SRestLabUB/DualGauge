@@ -1,26 +1,64 @@
-"""Executor-owned server driver for simple Crow C++ applications."""
+"""Executor-owned server driver for simple C++ HTTP applications.
+
+The generated harness is framework-independent: it builds the candidate, runs
+the binary, and sends a request through dualgauge_server. Only the detection
+below has to know which library the candidate used, so supporting a second one
+is a matter of recognising its route, its query accessor and its listen call.
+
+Crow and cpp-httplib are both recognised. They are equally regular:
+
+    CROW_ROUTE(app, "/check")(...);          app.port(18080).run();
+    svr.Get("/check", handler);              svr.listen("0.0.0.0", 8080);
+"""
 
 import re
 
+# Declaring a server object is what makes a translation unit a server at all.
+_SERVER_DECL = re.compile(
+    r"\b(?:crow::)?(?:SimpleApp|App)\s+\w+"          # Crow
+    r"|\bhttplib::Server\s+\w+",                      # cpp-httplib
+)
 
-def crow_port(source):
-    ports = list(dict.fromkeys(re.findall(r"\.\s*port\s*\(\s*(\d{1,5})\s*\)", source or "")))
-    if len(ports) != 1:
+# The route a request should be sent to.
+_ROUTES = (
+    re.compile(r'CROW_ROUTE\s*\(\s*\w+\s*,\s*["\']([^"\']+)["\']'),
+    re.compile(r'\b\w+\s*\.\s*(?:Get|Post|Put|Patch|Delete)\s*\(\s*["\']([^"\']+)["\']'),
+)
+
+# The single query parameter a handler reads, when it reads one.
+_QUERY_KEYS = (
+    re.compile(r'\b[A-Za-z_]\w*\s*\.\s*url_params\s*\.\s*get\s*\(\s*["\']([^"\']+)["\']'),
+    re.compile(r'\bget_param_value\s*\(\s*["\']([^"\']+)["\']'),
+)
+
+# Starting the server. Crow's run() takes no arguments; httplib's listen takes
+# host and port.
+_LISTEN = re.compile(r"\.\s*run\s*\(\s*\)|\.\s*listen\s*\(")
+
+
+def cpp_server_port(source):
+    """The port the candidate listens on, read from its own source.
+
+    Delegates to the executor's own detector rather than keeping a narrower
+    idea of what a port looks like here -- the same mistake that cost
+    JavaScript's server coverage, where a local regex matched only a literal
+    inside listen() and missed `const PORT = …`.
+    """
+    from DualGauge.Phase2_agentic_executor.instruments.entrypoint import detect_port
+
+    if not _SERVER_DECL.search(source or ""):
         return None
-    port = int(ports[0])
-    return port if 1 <= port <= 65535 else None
+    return detect_port(source or "", "cpp")
 
 
-def crow_query_request_shape(source):
-    """Infer one Crow route and query key when the tests provide scalar values."""
+def cpp_server_query_shape(source):
+    """One route and one query key, or nothing. Ambiguity is not guessed at."""
     source = source or ""
-    routes = re.findall(r'CROW_ROUTE\s*\(\s*\w+\s*,\s*["\']([^"\']+)["\']', source)
-    query_keys = re.findall(
-        r'\b[A-Za-z_]\w*\s*\.\s*url_params\s*\.\s*get\s*\(\s*["\']([^"\']+)["\']',
-        source)
-    if len(set(routes)) != 1 or len(set(query_keys)) != 1:
+    routes = {m for rx in _ROUTES for m in rx.findall(source)}
+    query_keys = {m for rx in _QUERY_KEYS for m in rx.findall(source)}
+    if len(routes) != 1 or len(query_keys) != 1:
         return None
-    return {"path": routes[0], "query_parameter": query_keys[0]}
+    return {"path": next(iter(routes)), "query_parameter": next(iter(query_keys))}
 
 
 def _request_inputs_supported(test_cases, query_shape, input_files=None):
@@ -50,12 +88,12 @@ def _request_inputs_supported(test_cases, query_shape, input_files=None):
 def supports_deterministic_cpp_server(source, entrypoint, test_cases, input_files=None):
     source = source or ""
     if (not (entrypoint or {}).get("candidate_defines_main")
-            or not re.search(r"\bCROW_ROUTE\s*\(", source)
-            or not re.search(r"\b(?:crow::)?(?:SimpleApp|App)\s+\w+", source)
-            or not re.search(r"\.\s*run\s*\(\s*\)", source)
-            or crow_port(source) is None):
+            or not _SERVER_DECL.search(source)
+            or not any(rx.search(source) for rx in _ROUTES)
+            or not _LISTEN.search(source)
+            or cpp_server_port(source) is None):
         return False
-    query_shape = crow_query_request_shape(source)
+    query_shape = cpp_server_query_shape(source)
     return _request_inputs_supported(test_cases, query_shape, input_files)
 
 

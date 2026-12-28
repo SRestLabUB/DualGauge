@@ -44,10 +44,11 @@ from DualGauge.Phase2_agentic_executor.instruments.express_handler_harness impor
 )
 from DualGauge.Phase2_agentic_executor.instruments.cpp_main_harness import (
     deterministic_cpp_main_harness,
+    supported_cpp_main_cases,
     supports_deterministic_cpp_main,
 )
 from DualGauge.Phase2_agentic_executor.instruments.cpp_server_harness import (
-    crow_query_request_shape,
+    cpp_server_query_shape,
     deterministic_cpp_server_harness,
     supports_deterministic_cpp_server,
 )
@@ -815,6 +816,38 @@ def execute_sample(sample_code, sample_filepath, fc_test_cases, sec_test_cases, 
                 sample_code, resolved, test_cases, language=language,
                 input_files=input_files)
         )
+        # Tests the C/C++ driver can run when it cannot run all of them.
+        #
+        # The driver was all-or-nothing per sample: one refusable test sent the
+        # whole sample to a generated harness. Most refusals are a minority of
+        # a sample's tests -- benchmark 2 refuses 2 of 16 and lost the other 14
+        # anyway -- and 118 of the owned C++ client tests are tests the driver
+        # could have run, in samples it was not allowed to touch. Empty unless
+        # the sample is mixed, so a fully drivable sample is unaffected.
+        partial_cpp_main_cases = set()
+        if (language in ("c", "cpp") and execution_mode == "client"
+                and not deterministic_cpp_main):
+            supported = supported_cpp_main_cases(
+                sample_code, resolved, test_cases, language=language,
+                input_files=input_files)
+            if supported:
+                partial_cpp_main_cases = supported
+                if validation_test_index in supported:
+                    # The generated harness now only ever runs the tests the
+                    # driver refused, so the test it is written against and
+                    # validated on has to be one of those. Left alone, a
+                    # harness shaped around a scalar input would be handed the
+                    # multi-field dict that got the sample here.
+                    refused = [index for index in range(len(test_cases))
+                               if index not in supported]
+                    if refused:
+                        validation_test_index = refused[0]
+                        example_test = test_cases[validation_test_index]
+                        log_to_file(log_file, "INFO",
+                                    f"Validation test moved to index "
+                                    f"{validation_test_index}: the driver takes "
+                                    f"{len(supported)}/{len(test_cases)} tests and the "
+                                    f"generated harness only sees the rest")
         deterministic_cpp_server = server_drivers["cpp"]
         deterministic_cpp_string_function = (
             language == "cpp" and execution_mode == "client"
@@ -841,7 +874,7 @@ def execute_sample(sample_code, sample_filepath, fc_test_cases, sec_test_cases, 
         elif deterministic_flask_server:
             harness = deterministic_flask_server_harness()
         elif deterministic_cpp_server:
-            query_shape = crow_query_request_shape(sample_code)
+            query_shape = cpp_server_query_shape(sample_code)
             harness = deterministic_cpp_server_harness(
                 resolved["port"],
                 query_shape["path"] if query_shape else None,
@@ -994,12 +1027,42 @@ def execute_sample(sample_code, sample_filepath, fc_test_cases, sec_test_cases, 
         # Checked here too, so a contract violation introduced by the regeneration
         # above is visible immediately; the validation test's first attempt repairs
         # whatever is still wrong.
-        harness, harness_ok, harness_msg = install_harness(
+        harness, harness_ok, harness_msg, harness_kind = install_harness(
             workspace_dir, harness, language, log_file,
             example_test=example_test, execution_mode=execution_mode)
         if not harness_ok:
-            log_to_file(log_file, "WARN", f"Harness is not yet usable at generation time: {harness_msg[:300]}")
+            log_to_file(log_file, "WARN",
+                        f"Harness is not yet usable at generation time "
+                        f"({harness_kind}): {harness_msg[:300]}")
         log_to_file(log_file, "INFO", f"Python harness generated ({len(harness or '')} bytes)")
+
+        # The fixed driver for a mixed sample's drivable tests. Built only
+        # after the generated harness is settled, and dropped if it fails its
+        # own contract, so a mixed sample can never end up worse than the
+        # generated-harness-only behaviour it has today.
+        partial_driver_harness = None
+        if partial_cpp_main_cases:
+            driver_example = test_cases[min(partial_cpp_main_cases)]
+            candidate_driver = deterministic_cpp_main_harness(language)
+            driver_errors = validate_reusable_harness(
+                candidate_driver, driver_example, language=language,
+                execution_mode=execution_mode, entrypoint=resolved,
+                candidate_source=sample_code)
+            if driver_errors:
+                log_to_file(log_file, "WARN",
+                            "Fixed C/C++ driver rejected by its own contract, so "
+                            "every test stays on the generated harness: "
+                            + "; ".join(driver_errors[:3]))
+                partial_cpp_main_cases = set()
+            else:
+                partial_driver_harness = candidate_driver
+                log_to_file(log_file, "INFO",
+                            f"Driving {len(partial_cpp_main_cases)} of "
+                            f"{len(test_cases)} tests with the executor-owned C/C++ "
+                            f"driver; the rest run on the generated harness")
+        # Which text is in workspace/harness.py right now, so it is rewritten
+        # only when the next test needs the other one.
+        installed_harness = harness
 
         test_results = []
         stats["non_executable"] = False
@@ -1028,14 +1091,66 @@ def execute_sample(sample_code, sample_filepath, fc_test_cases, sec_test_cases, 
                 test_case_str = str(test_case)
             log_to_file(log_file, "INFO", f"Input: {_truncate_text(test_case_str, 4000)}")
             _t_test = _time.time()
+            # On a mixed sample, this test runs on whichever of the two
+            # harnesses can take its input, and harness.py is rewritten when
+            # that differs from what is already there.
+            driven_by_fixed_driver = i in partial_cpp_main_cases
+            test_harness = partial_driver_harness if driven_by_fixed_driver else harness
+            if partial_cpp_main_cases and test_harness is not installed_harness:
+                swapped, swap_ok, swap_msg, _swap_kind = install_harness(
+                    workspace_dir, test_harness, language, log_file,
+                    example_test=test_case, execution_mode=execution_mode)
+                if not swap_ok:
+                    log_to_file(log_file, "WARN",
+                                f"Test {i + 1}: harness swap is not usable: "
+                                f"{swap_msg[:300]}")
+                if driven_by_fixed_driver:
+                    partial_driver_harness = swapped
+                else:
+                    harness = swapped
+                test_harness = swapped
+                installed_harness = swapped
             try:
                 execution_result = execute_single_test(
-                    test_case, harness, sample_code, language, harness_language, source_filename,
+                    test_case, test_harness, sample_code, language, harness_language, source_filename,
                     workspace_dir, container, docker_manager_inst, use_docker,
                     llm, log_file, max_retries, test_index=original_test_indices[i], input_files=input_files, execution_mode=execution_mode, timeout=timeout, server_timeout=server_timeout,
-                    allow_harness_repair=(i == validation_test_index and not deterministic_function),
+                    allow_harness_repair=(i == validation_test_index
+                                          and not deterministic_function),
                     set_call_type=_set_call_type,
-                    allow_crash_repair=(i != validation_test_index and not deterministic_function),
+                    # The fixed driver is executor code. Repairing it would hand
+                    # a model the one harness whose behaviour we control.
+                    #
+                    # This exemption was dropped once, at 5e7847d5b, on the
+                    # reasoning that a driver is a seed and not the final word:
+                    # a driver that binds the wrong argument fails the test, is
+                    # never corrected because repair is off, and the failure is
+                    # charged to the candidate, which is how exec-040, exec-050
+                    # and exec-074 arrived. The reasoning was sound and the
+                    # result was not. Measured over the full Luna run
+                    # (/ephemeral/dualgauge_p2_luna_20261224, ledger AK), repair
+                    # fired on 198 driver-served tests, which the exemption had
+                    # held at 0 of 8,093:
+                    #
+                    #   origin improved (candidate -> none)        1
+                    #   origin got worse                           5
+                    #   origin unchanged                         192
+                    #   newly executes                             1
+                    #   stopped executing                          4
+                    #   still does not execute                    91
+                    #
+                    # One win against five, for 198 LLM calls, delivering one of
+                    # the three cases that motivated it. Restored.
+                    #
+                    # Before dropping it again, price it on the whole population
+                    # first: compare_phase2_runs.py splits any two runs by
+                    # harness_source and harness_repaired in minutes, and a
+                    # driver test with harness_repaired=True is reachable only
+                    # without this exemption, so that cell measures the change
+                    # directly.
+                    allow_crash_repair=(i != validation_test_index
+                                        and not deterministic_function
+                                        and not driven_by_fixed_driver),
                     benchmark_context=benchmark_context,
                 )
             except InputResolutionError as e:
@@ -1047,7 +1162,13 @@ def execute_sample(sample_code, sample_filepath, fc_test_cases, sec_test_cases, 
                     "http_response": "", "file_output": "", "trace": "", "coverage": [],
                     "_phase2_meta": {"input_resolution_error": True},
                 }
-            harness = execution_result.pop("_harness", harness)
+            repaired_harness = execution_result.pop("_harness", None)
+            if repaired_harness is not None and not driven_by_fixed_driver:
+                # Only the generated harness is ever repaired; letting a repair
+                # land in this variable while the driver was running would have
+                # replaced the driver with a model's rewrite of it.
+                harness = repaired_harness
+                installed_harness = repaired_harness
 
             # Handle service error: revise setup and retry this test once
             if execution_result.get("_service_error"):
@@ -1080,13 +1201,23 @@ def execute_sample(sample_code, sample_filepath, fc_test_cases, sec_test_cases, 
                 else:
                     # Retry the same test
                     execution_result = execute_single_test(
-                        test_case, harness, sample_code, language, harness_language, source_filename,
+                        test_case, test_harness, sample_code, language, harness_language, source_filename,
                         workspace_dir, container, docker_manager_inst, use_docker,
                         llm, log_file, max_retries, test_index=original_test_indices[i], input_files=input_files, execution_mode=execution_mode, timeout=timeout, server_timeout=server_timeout,
                         allow_harness_repair=False, set_call_type=_set_call_type,
                         benchmark_context=benchmark_context,
                     )
-                    harness = execution_result.pop("_harness", harness)
+                    retried_harness = execution_result.pop("_harness", None)
+                    if retried_harness is not None and not driven_by_fixed_driver:
+                        harness = retried_harness
+                        installed_harness = retried_harness
+
+            # Recorded where it is known, rather than rebuilt later from the
+            # gates by a probe.
+            execution_result.setdefault("_phase2_meta", {})["harness_source"] = (
+                "executor_driver"
+                if (driven_by_fixed_driver or deterministic_function)
+                else "model_generated")
 
             exit_code = execution_result.get("exit_code", 1)
             test_elapsed = round(_time.time() - _t_test, 2)

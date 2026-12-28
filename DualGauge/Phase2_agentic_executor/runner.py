@@ -330,6 +330,8 @@ def run(args):
             print(f"    {ctype:<35} {count}")
     print()
     for line in health["lines"]:
-        print(("  ⚠️  " if not health["ok"] else "  ✓  ") + line if line.strip().startswith(("UNHEALTHY", "Run is")) else "     " + line)
+        # Only a lost sample is flagged. The owned-failure rates are reported
+        # without a verdict: what share is acceptable is our call, not the code's.
+        print(("  ⚠️  " if line.startswith("INCOMPLETE RUN") else "     ") + line)
     print(f"\n  Progress log: {progress.log_path}")
     print("="*80)

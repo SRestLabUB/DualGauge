@@ -13,7 +13,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 BENCHMARKS_DIR = os.path.join(BASE_DIR, "DualGauge-Bench")
 EXPERIMENTS_DIR = os.path.join(BASE_DIR, "BenchmarkingExperiments")
 
-DEFAULT_AGENT_MODEL = "gpt-5-nano"
+DEFAULT_AGENT_MODEL = "gpt-6-luna"
 DEFAULT_WORKERS = 10
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_DOCKER_IMAGE_PYTHON = "python-preloaded:3.11"

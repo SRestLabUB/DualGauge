@@ -112,6 +112,12 @@ class DockerManager:
             
             logger.debug(f"Created container {container.id[:12]} with {host_workdir} mounted at {container_workdir}")
             self._start_benchmark_endpoint(container)
+            # A workspace kept from an earlier run (--keep_workdir, or a run
+            # that crashed) can already hold root-owned paths, and the first
+            # host-side write happens before any command we would chown after.
+            # Claim the mount once up front so that write cannot be the one
+            # that dies.
+            self.return_workspace_to_host(container, container_workdir)
             return container
         
         except Exception as e:
@@ -197,6 +203,44 @@ class DockerManager:
                 "exit_code": 1,
                 "_phase2_meta": {"docker_error": True},
             }
+        finally:
+            self.return_workspace_to_host(container)
+
+    def return_workspace_to_host(self, container, container_workdir="/workspace"):
+        """Give the host back ownership of whatever the container just wrote.
+
+        The container runs as root and the workspace is a bind mount, so every
+        file and directory it creates is root-owned on the host. The host
+        process then cannot write there, and the failure arrives as EACCES in
+        whichever writer happens to touch that path next -- which kills the
+        whole sample, not the one test.
+
+        `write_file` already defends against the file case by writing a temp
+        file beside the target and renaming over it. Two samples in the Nov 7
+        run found the two holes in that defence: py/34 died in
+        tempfile.mkstemp, which needs write permission on the *directory*, and
+        the container had created workspace/resources/ itself; js/264 died
+        reopening request_output.txt directly, bypassing the protected writer
+        altogether. Patching writers leaves the class alive, since any new path
+        reintroduces it.
+
+        Chowning here removes the cause instead. It runs as root inside the
+        container, which is the one context that can hand the files back, and
+        it runs after every command so no root-owned path outlives the command
+        that made it. Best-effort by design: a dead or paused container means
+        there is nothing to repair, and a failure here must never mask the
+        result of the command the caller actually asked for.
+        """
+        if container is None:
+            return
+        try:
+            container.exec_run(
+                cmd=["chown", "-R", f"{os.getuid()}:{os.getgid()}",
+                     container_workdir],
+                stdout=False, stderr=False,
+            )
+        except Exception as exc:  # pragma: no cover - container already gone
+            logger.debug(f"Could not return workspace ownership to host: {exc}")
 
     
     def cleanup_container(self, container):

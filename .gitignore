@@ -78,3 +78,13 @@ internal/paper/*.out
 # entry a clone cannot resolve, so keep the working copies out of git.
 # ---------------------------------------------------------------
 internal/rebuttal/working/source_mapping/original_sources/
+
+# ---------------------------------------------------------------
+# internal/ is ours and never ships. It is tracked on `main`, which is
+# the private repository; this branch is the publishable tree, so the
+# rule only keeps the working copy from showing up as untracked here.
+# Anchored on purpose: a bare `internal` would match a directory of
+# that name at any depth, which is the mistake that silently swallowed
+# internal/rebuttal once already (see the note above /rebuttal/).
+# ---------------------------------------------------------------
+/internal/

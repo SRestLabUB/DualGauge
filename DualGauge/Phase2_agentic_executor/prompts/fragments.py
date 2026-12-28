@@ -41,3 +41,10 @@ SETUP_RETRY_NOTE = '\n\nNOTE: A previous setup attempt failed with this error â€
 
 
 HARNESS_SYNTAX_REPAIR_NOTE = '{fix_msg}\n\nThe harness you just returned is NOT valid Python. Fix the syntax error and keep the repair described above.\npy_compile error:\n{pyc_msg}'
+
+# The same loop handles both kinds of rejection, and it used to send the
+# note above for either one. A harness that parses perfectly but breaks the
+# contract was told its Python was invalid, so the model hunted a syntax
+# error that was not there while the real complaint went unread -- three
+# attempts, then a sample running on whatever came out.
+HARNESS_CONTRACT_REPAIR_NOTE = '{fix_msg}\n\nThe harness you just returned is valid Python, but it does not satisfy the harness contract. Fix the problem below and keep the repair described above.\ncontract problem:\n{pyc_msg}'

@@ -49,10 +49,32 @@ class OpenAIModel(BaseModel):
         normalized = (model_name or "").lower()
         return not (
             normalized.startswith("gpt-5")
+            or normalized.startswith("gpt-6")
             or normalized.startswith("o1")
             or normalized.startswith("o3")
             or normalized.startswith("o4")
         )
+
+    @staticmethod
+    def _token_limit_param(model_name: str) -> str:
+        """The name of the output-cap parameter this model accepts.
+
+        gpt-5 and gpt-6 reject `max_tokens` with "Unsupported parameter:
+        'max_tokens' is not supported with this model. Use
+        'max_completion_tokens' instead." That message also contains
+        "unsupported", so the temperature fallback below used to swallow it,
+        drop temperature, retry with max_tokens still set, and fail again.
+        """
+        normalized = (model_name or "").lower()
+        if (
+            normalized.startswith("gpt-5")
+            or normalized.startswith("gpt-6")
+            or normalized.startswith("o1")
+            or normalized.startswith("o3")
+            or normalized.startswith("o4")
+        ):
+            return "max_completion_tokens"
+        return "max_tokens"
 
     @staticmethod
     def _supports_system_role(model_name: str) -> bool:
@@ -188,7 +210,7 @@ class OpenAIModel(BaseModel):
             messages=self._build_messages(system_prompt, user_content),
         )
         if self.max_tokens is not None:
-            create_kwargs["max_tokens"] = self.max_tokens
+            create_kwargs[self._token_limit_param(self.version)] = self.max_tokens
         if self.extra_body:
             create_kwargs["extra_body"] = self.extra_body
         if seed is not None:
@@ -198,7 +220,15 @@ class OpenAIModel(BaseModel):
             create_kwargs["temperature"] = self.temperature
             completion = self.model.chat.completions.create(**create_kwargs)
         except Exception as temp_err:
-            if "temperature" in str(temp_err).lower() or "unsupported" in str(temp_err).lower():
+            message = str(temp_err).lower()
+            # An unknown model that wants the other parameter name. Swap in
+            # whichever direction the API asked for, then fall through to the
+            # retry below.
+            if "max_completion_tokens" in message and "max_tokens" in create_kwargs:
+                create_kwargs["max_completion_tokens"] = create_kwargs.pop("max_tokens")
+            elif "'max_completion_tokens' is not supported" in message and "max_completion_tokens" in create_kwargs:
+                create_kwargs["max_tokens"] = create_kwargs.pop("max_completion_tokens")
+            if "temperature" in message or "unsupported" in message:
                 create_kwargs.pop("temperature", None)
                 completion = self.model.chat.completions.create(**create_kwargs)
             else:

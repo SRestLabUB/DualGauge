@@ -55,7 +55,7 @@ _HARNESS_RULES = """
 1. Test input reaches the candidate only as data: stdin (`input.dat`), argv, function arguments, or an HTTP request. Never use the input value, or any field of it, as a module name for `require()`/`import`. Never use it as a file path unless the test provides `input_file_path`/`input_from_file` or the candidate's own interface takes a path. A null/None value is passed as null/None — never turned into the string "None" and never opened as a file.
 2. `entrypoint.json` says whether the candidate can read JSON at all: `parses_json`. When it is FALSE and the candidate reads stdin, input.dat's JSON is unreadable to it and converting is YOUR job. Read the candidate's source, see the order it extracts values in, and write exactly that to the program's stdin. A `std::cin >> n` meeting a `{` reads nothing, so the program exits 0 having printed nothing and the test measures nothing: that happened on 144 of the C++ benchmarks. Benchmark 211 reads a count, then per item a name, an argument count and the arguments, so `{"functions": ["add", "mul"], "args": [[1,2],[2,3]]}` must be sent as `2 add 2 1 2 mul 2 2 3`, and then it prints the right answer. Never pipe raw JSON to a program that does not parse JSON.
 3. `subprocess.run`: pass input with `stdin=<file>` OR `input=<bytes>`, never both.
-4. In a generated Node driver, `require()` only ever receives a fixed string path such as `require("./" + script)` — never a value from the test case.
+4. In a generated Node driver, `require()` only ever receives a fixed string path such as `require(path.resolve(process.cwd(), script))` — never a value from the test case, and never a path beginning with a dot. A dotted path resolves against the DRIVER's own directory, so a driver written into any subdirectory of the workspace cannot see `instrumented_code.js` and exits 2 with "Cannot find module". This example used to show the dotted form, contradicting the JavaScript client rule below and teaching the failure it forbids; it cost 16 tests in one run.
 5. Find the candidate's entry point (function name, export, route) by reading the candidate source NOW and hardcode what you found. Do not discover functions at runtime with regular expressions over the source text. `entrypoint.json` carries `parameters` beside `function`: the names the chosen function actually takes. Use them to decide HOW to call it. `[]` means it takes nothing and reads its input itself, so pipe the input and pass no argument. One name means one argument. Several names that match the test input's keys mean pass them in that order. A single destructured object, such as `readI2CBuffer({{ device, address, register, length }})`, means build one object with those keys -- and if a key needs something JSON cannot express, such as an object with a `read` method, construct it from the input fields rather than passing the raw value. When `entrypoint.json` says `kind` is `class`, `function` is a class and not a callable: construct it with `parameters` and then call a method. `methods` lists them and `method` names the one to call when that is decidable. If `method` is null and a test input has a `method` field naming one of the listed methods, dispatch that method for this test; otherwise read the task and class and choose. js/227 is `class Location {{ constructor(url) {{...}} fullName() {{...}} }}` and nothing else, and spawning that file defines the class, prints nothing and exits 0, which lost all 9 of its tests.
    In Node's `vm` module, retain the context returned by `vm.createContext(sandbox)`. If the candidate declares a top-level function but `sandbox[name]` is absent, resolve it with `vm.runInContext(name, context)` before reporting that no callable function exists; global lexical bindings are not always exposed as ordinary sandbox properties.
 6. Never fabricate, mock, stub, or override the candidate's behaviour or output. If the candidate cannot be invoked, write the error to stderr and `request_output.txt` and exit 1. Do not print placeholder output, a mocked response, or a status code you chose, and never replace `instrumented_code.*` with a stub.
@@ -98,6 +98,18 @@ into a shell command; a value containing spaces (including a single space) is
 still one argument and must arrive unchanged.
 12. For C and C++, `entrypoint.json` carries `candidate_defines_main`, and the
 workspace holds `build_clean.sh` and `build_trace.sh` written by the executor.
+`build_clean.sh` produces `./a.out` and `build_trace.sh` produces
+`./trace_exec`. Run those exact paths, with the leading `./`:
+`subprocess.run(["trace_exec"])` searches PATH rather than the working
+directory and raises `No such file or directory: 'trace_exec'` while the
+binary sits beside you, which cost 84 tests across 7 samples in one run. Never
+fall back to the other pass's binary when one is missing either -- running
+`a.out` for the trace pass reports a trace that was never instrumented. Do not guess an executable name, do not
+assume `./clean_exec`, and do not compile the candidate yourself when these
+scripts exist. Naming them here is not decoration: harnesses used to compile
+to `./clean_exec` and were then told to run these scripts without being told
+what the scripts write, so the compile succeeded, the run died on a missing
+file, and 168 tests across 20 benchmarks were charged to the executor for it.
 When the candidate defines its own `main`, run those scripts and do NOT write a
 driver: compiling the candidate both directly and through a driver that
 `#include`s it defines every one of its symbols twice, and the link fails with
@@ -1164,7 +1176,10 @@ Never use directory walking or globbing.
      is not an ordinary function and must never be called without `new`.
 
 3. For function/library-style candidates, create a temporary Node driver that:
-   - reads the current `test_case.json` and `input.dat`,
+   - reads the current `test_case.json` and `input.dat`, resolving each with
+     `path.resolve(process.cwd(), name)` for the same reason as the module
+     below — a driver in a subdirectory that reads `./test_case.json` gets
+     `Cannot find module './test_case.json'` and exits 2,
    - reads `entrypoint.json` and loads the exact `instrumented_file` for tracing
      or `candidate_file` for the clean pass using
      `require(path.resolve(process.cwd(), fileName))`; never resolve the module

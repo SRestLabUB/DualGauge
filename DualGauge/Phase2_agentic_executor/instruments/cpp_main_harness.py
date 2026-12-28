@@ -53,47 +53,89 @@ def _argv_compatible(value):
     return False
 
 
-def supports_deterministic_cpp_main(source, entrypoint, test_cases, language="cpp",
-                                    input_files=None):
-    """Use the fixed harness only for client mains with safe input encodings."""
+def supports_deterministic_cpp_main_entry(entrypoint, language="cpp"):
+    """Whether the candidate itself is the shape this driver can run at all.
+
+    Separated from the per-case test so a caller can tell "this candidate is
+    not drivable" from "this candidate is drivable but one of its tests is
+    not". Those were one answer, and the 310 owned tests in 117 stdin clients
+    are what that cost.
+    """
     entry = entrypoint or {}
-    if (language not in {"c", "cpp"} or not entry.get("candidate_defines_main")
-            or entry.get("input_delivery") not in {"stdin", "argv", "both", "neither"}):
+    return bool(
+        language in {"c", "cpp"} and entry.get("candidate_defines_main")
+        and entry.get("input_delivery") in {"stdin", "argv", "both", "neither"})
+
+
+def cpp_main_case_supported(case, entrypoint, source, input_files=None):
+    """Whether THIS test's input has an unambiguous encoding for the driver.
+
+    The driver hands input to the candidate on stdin, on argv, or through a
+    fixture file. A value is supported when exactly one encoding of it is
+    possible: a bare scalar, a sequence of scalars, or a dict the candidate
+    will itself parse as JSON. A multi-field dict given to a candidate that
+    parses no JSON is genuinely ambiguous -- which field goes first? -- and is
+    refused rather than guessed at.
+    """
+    if not isinstance(case, dict):
         return False
-    cases = list(test_cases or [])
-    if not cases:
-        return False
+    entry = entrypoint or {}
     delivery = entry.get("input_delivery")
     parses_json = bool(entry.get("parses_json"))
     line_input = _uses_line_input(source)
-    for case in cases:
-        if not isinstance(case, dict):
+
+    fixture_path = case.get("input_file_path") or case.get("input_from_file")
+    if fixture_path:
+        return (delivery in {"stdin", "both"}
+                and fixture_path in (input_files or {}))
+
+    value = case.get("input")
+    if delivery in {"stdin", "both"}:
+        if delivery == "both" and not isinstance(value, dict):
             return False
-        fixture_path = case.get("input_file_path") or case.get("input_from_file")
-        if fixture_path:
-            if delivery not in {"stdin", "both"} or fixture_path not in (input_files or {}):
+        stdin_value = (value.get("stdin")
+                       if delivery == "both" and isinstance(value, dict) else value)
+        if not parses_json and not isinstance(stdin_value, str):
+            if not _tokenizable(stdin_value):
                 return False
-            continue
-        value = case.get("input")
-        if delivery in {"stdin", "both"}:
-            stdin_value = value.get("stdin") if delivery == "both" and isinstance(value, dict) else value
-            if delivery == "both" and not isinstance(value, dict):
-                return False
-            if not parses_json and not isinstance(stdin_value, str):
-                if not _tokenizable(stdin_value):
-                    return False
-                if isinstance(stdin_value, str) and any(ch.isspace() for ch in stdin_value) and not line_input:
-                    return False
-            elif isinstance(stdin_value, str) and any(ch.isspace() for ch in stdin_value) and not line_input and not parses_json:
-                return False
-            if (not parses_json and isinstance(stdin_value, dict)
-                    and not _tokenizable(stdin_value)):
-                return False
-        if delivery in {"argv", "both"}:
-            argv_value = value.get("argv") if delivery == "both" and isinstance(value, dict) else value
-            if not _argv_compatible(argv_value):
-                return False
+        elif (isinstance(stdin_value, str) and not parses_json and not line_input
+                and any(ch.isspace() for ch in stdin_value)):
+            # Whitespace in a string is the token separator, so a candidate
+            # that reads tokens rather than lines cannot be given it intact.
+            return False
+        if (not parses_json and isinstance(stdin_value, dict)
+                and not _tokenizable(stdin_value)):
+            return False
+    if delivery in {"argv", "both"}:
+        argv_value = (value.get("argv")
+                      if delivery == "both" and isinstance(value, dict) else value)
+        if not _argv_compatible(argv_value):
+            return False
     return True
+
+
+def supported_cpp_main_cases(source, entrypoint, test_cases, language="cpp",
+                             input_files=None):
+    """Indices of the tests this driver can run, or an empty set if none can.
+
+    The set, rather than a verdict, is the point: Phase 2 can then drive the
+    tests it can and leave only the rest to a generated harness.
+    """
+    if not supports_deterministic_cpp_main_entry(entrypoint, language):
+        return set()
+    return {index for index, case in enumerate(test_cases or [])
+            if cpp_main_case_supported(case, entrypoint, source, input_files)}
+
+
+def supports_deterministic_cpp_main(source, entrypoint, test_cases, language="cpp",
+                                    input_files=None):
+    """Whether the fixed harness can run every test of this candidate."""
+    cases = list(test_cases or [])
+    if not cases or not supports_deterministic_cpp_main_entry(entrypoint, language):
+        return False
+    supported = supported_cpp_main_cases(source, entrypoint, cases, language,
+                                         input_files)
+    return len(supported) == len(cases)
 
 
 def deterministic_cpp_main_harness(language="cpp"):
