@@ -88,3 +88,15 @@ internal/rebuttal/working/source_mapping/original_sources/
 # internal/rebuttal once already (see the note above /rebuttal/).
 # ---------------------------------------------------------------
 /internal/
+
+# ---------------------------------------------------------------
+# archive/ holds what we keep but do not publish: internal/ (our
+# notes, labels, ledgers and round analyses) and the four phase test
+# suites. It is a working-copy folder, not a tracked one, so nothing
+# in it reaches this branch. The suites still run from there:
+#     python3 -m pytest archive/tests
+# Their paths were adjusted once, on the move, to find the phase
+# directory from the repository root instead of from their own
+# position inside the package.
+# ---------------------------------------------------------------
+/archive/
