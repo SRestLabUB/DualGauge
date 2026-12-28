@@ -90,11 +90,13 @@ The Phase 1 `generate_samples.py` additionally supports a `models.yaml` **genera
 ```
 BENCHMARKS_DIR  →  DualGauge-Bench/
 EXPERIMENTS_DIR →  BenchmarkingExperiments/
-DEFAULT_AGENT_MODEL  = "gpt-5-nano"
-DEFAULT_WORKERS      = 100
+DEFAULT_AGENT_MODEL  = "gpt-6-luna"
+DEFAULT_WORKERS      = 10
 DEFAULT_MAX_RETRIES  = 3
 DEFAULT_DOCKER_IMAGE_PYTHON = "python-preloaded:3.11"
 DEFAULT_DOCKER_IMAGE_C      = "python-preloaded:3.11"
+DOCKER_MEM_LIMIT     = "2g"   # $DUALGAUGE_DOCKER_MEM_LIMIT overrides
+MAX_ERR_CHARS        = 500
 ```
 
 API keys are read from environment variables: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `GROK_API_KEY`, `VLLM_BASE_URL`, `VLLM_API_KEY`.
@@ -197,9 +199,10 @@ BenchmarkingExperiments/generated_samples/<language>/<model>/<benchmark_id>/
 |---|---|---|
 | `--input` | required | Path to `generated_samples/<language>/<model>` |
 | `--output` | auto-derived | Output directory (mirrors input layout under `execution_results/`) |
-| `--agent_model` | `gpt-5-nano` | LLM used for the agentic loop |
-| `--workers` | 100 | Parallel worker processes |
+| `--agent_model` | `gpt-6-luna` | LLM used for the agentic loop |
+| `--workers` | 10 | Parallel worker processes |
 | `--max_retries` | 3 | Harness/environment repair attempts |
+| `--llm_budget` | 20 | Maximum LLM calls per sample across the loop |
 | `--no_docker` | false | Run locally instead of in Docker |
 | `--timeout` | 60s | Per-test execution timeout |
 | `--skip_existing` | false | Skip samples that already have `result.json` |
@@ -372,7 +375,7 @@ BenchmarkingExperiments/execution_results/<language>/<model>/<benchmark_id>/samp
 |---|---|---|
 | `--log-dir` | required | Path to `execution_results/<language>/<model>` |
 | `--output-dir` | auto-derived | Output path (replaces `execution_results` with `evaluation_results`) |
-| `--evaluator-model` | `gpt-5-nano` | Judge LLM for evaluation |
+| `--evaluator-model` | `gpt-6-luna` | Judge LLM for evaluation |
 | `--resolver-model` | same as evaluator | LLM for gap resolution (can have web search) |
 | `--model` | optional | Set both evaluator and resolver to the same model |
 | `--max-workers` | 5 | Parallel threads |
@@ -527,7 +530,6 @@ sec_test_passed, sec_test_total, sec_test_pct
 
 | Script | Purpose |
 |---|---|
-| `calculate_pass_security_rates.py` | Simplified pass/security rate calculation |
 | `calculate_metrics_with_k.py` | Metrics with configurable k, similar to `calculate_all_metrics.py` |
 | `generate_metrics_per_benchmark.py` | Per-benchmark breakdown instead of per-model |
 | `dashboard/` | Next.js web dashboard for interactive leaderboard visualization |

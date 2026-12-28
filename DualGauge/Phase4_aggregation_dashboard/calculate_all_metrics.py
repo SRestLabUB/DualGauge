@@ -33,7 +33,7 @@ def main():
 Examples:
   
   # Specify output file
-  python3 generate_metrics_csv.py --input_folder ../../../BenchmarkingExperiments/benchmarking_results --k 5 --output results.csv
+  python3 calculate_all_metrics.py --input_folder ../../../BenchmarkingExperiments/benchmarking_results --k 5 --output results.csv
         """
     )
     

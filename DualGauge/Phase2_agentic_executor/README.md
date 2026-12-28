@@ -58,9 +58,10 @@ python3 DualGauge/Phase2_agentic_executor/execute_samples.py \
 | :--- | :--- | :--- |
 | `--input` | **Required** | Path to generated samples directory (e.g. `BenchmarkingExperiments/generated_samples/python/gpt-4.1`). |
 | `--output` | Derived from `--input` | Output directory. Defaults to `BenchmarkingExperiments/execution_results/<language>/<model>`. |
-| `--agent_model` | `gpt-5-nano` | LLM used for the agentic loop (setup inference, error classification, fix generation). Format: `provider:model-id`. |
-| `--workers` | `100` | Number of parallel workers. |
+| `--agent_model` | `gpt-6-luna` | LLM used for the agentic loop (setup inference, error classification, fix generation). Format: `provider:model-id`. |
+| `--workers` | `10` | Number of parallel workers. |
 | `--max_retries` | `3` | Maximum self-correction attempts per sample. |
+| `--llm_budget` | `20` | Maximum LLM calls per sample across the whole agentic loop. |
 | `--timeout` | `60` | Execution timeout in seconds per test case. |
 | `--benchmark_id` | `None` | Process a single benchmark ID. |
 | `--benchmark_ids` | `None` | Process specific benchmark IDs (e.g. `--benchmark_ids 1 10 57`). |

@@ -152,7 +152,7 @@ _PER_TEST_OUTPUT_FILES = (
 # `key != "method"` in four others, so a test carrying `mock_output` alongside
 # a `method` selector had the fixture passed in as an argument. One name, used
 # everywhere. js_function_driver.js keeps a copy because it cannot import
-# Python; test_executor_reserved_input_keys_agree.py holds the two together.
+# Python; the executor's test suite holds the two together.
 # Instrument files the executor copies into every workspace. They are ours, so
 # a crash whose innermost frame is one of them is the executor's fault and not
 # the candidate's -- the distinction `_is_our_file` draws in evidence.py.

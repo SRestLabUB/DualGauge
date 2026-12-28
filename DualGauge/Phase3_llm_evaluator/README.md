@@ -51,8 +51,8 @@ python3 DualGauge/Phase3_llm_evaluator/evaluate_samples.py \
 | :--- | :--- | :--- |
 | `--log-dir` | `BenchmarkingExperiments/execution_results` | Input directory containing Phase 2 `result.json` files. |
 | `--output-dir` | Derived from `--log-dir` | Output directory. `execution_results` is replaced with `evaluation_results` in the path if omitted. |
-| `--evaluator-model` | `gpt-5-nano` | Model for standard Pass/Fail judgment. |
-| `--resolver-model` | `gpt-5-nano` | Model for resolving unknown libraries/symbols before evaluation. |
+| `--evaluator-model` | `gpt-6-luna` | Model for standard Pass/Fail judgment. |
+| `--resolver-model` | `gpt-6-luna` | Model for resolving unknown libraries/symbols before evaluation. |
 | `--model` | `None` | Shorthand to set both `--evaluator-model` and `--resolver-model` to the same model. |
 | `--max-workers` | `5` | Number of parallel evaluation threads. |
 | `--benchmark_ids` | `None` | Only evaluate these benchmark IDs (e.g. `--benchmark_ids 1 10 57`). |

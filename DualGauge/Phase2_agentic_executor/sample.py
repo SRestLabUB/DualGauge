@@ -1143,7 +1143,7 @@ def execute_sample(sample_code, sample_filepath, fc_test_cases, sec_test_cases, 
                     # the three cases that motivated it. Restored.
                     #
                     # Before dropping it again, price it on the whole population
-                    # first: compare_phase2_runs.py splits any two runs by
+                    # first: our run-comparison script splits any two runs by
                     # harness_source and harness_repaired in minutes, and a
                     # driver test with harness_repaired=True is reachable only
                     # without this exemption, so that cell measures the change

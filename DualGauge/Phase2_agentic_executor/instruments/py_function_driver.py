@@ -13,7 +13,7 @@ from collections.abc import Iterator
 
 # Mirrors config.NON_ARGUMENT_INPUT_KEYS. This file is copied into the
 # container workspace and run on its own, so it cannot import the package;
-# test_executor_reserved_input_keys_agree.py fails if the two drift apart.
+# The executor's test suite fails if the two drift apart.
 NON_ARGUMENT_INPUT_KEYS = frozenset({"function", "method", "mock_output"})
 
 
