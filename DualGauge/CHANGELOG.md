@@ -133,6 +133,22 @@ a candidate failure, so the rate does not move.
 
 ### Fixed
 
+- **The documented defaults now match the code.** Ten values had drifted since
+  they were written: `DEFAULT_AGENT_MODEL` and both `--agent_model` rows still
+  named `gpt-5-nano`, both `--evaluator-model` rows and one `--resolver-model`
+  row did too, and `DEFAULT_WORKERS` and both `--workers` rows said 100 against
+  a real 10. A reader following `PIPELINE.md` or a phase README was being told
+  the wrong thing about which model runs and how much parallelism to expect.
+  The constants block also now lists `DOCKER_MEM_LIMIT`, whose 2g default is
+  what stopped `g++` being killed on Boost and Asio headers, and both Phase 2
+  option tables list `--llm_budget`, a cap on spend per sample that neither
+  document mentioned. Four references pointed at files that do not exist:
+  `calculate_pass_security_rates.py`, listed in `PIPELINE.md` after the
+  consolidated metric modules replaced it; `generate_metrics_csv.py`, invoked
+  by `calculate_all_metrics.py`'s own usage example under its former name; and
+  two test files named in source comments. Five documents also gave a `pytest`
+  command against a directory this repository does not carry.
+
 - *(Reverted the same day. The rule scored 15 of 57 against the 31 of 57 it
   replaced: a parameter named `input_obj` genuinely wants the envelope, and the
   input's shape cannot tell the two apart. See ledger AJ.)* **The Python
