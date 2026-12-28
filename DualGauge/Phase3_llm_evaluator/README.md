@@ -84,9 +84,3 @@ and discovers logs. `sample.py` handles per-sample evaluation and checkpoints,
 resolves unknown symbols, and `verdicts.py` parses verdicts. Prompt text and
 builders live in `prompts/`. `evaluation_pipeline.py` provides compatibility
 imports; `evaluate_samples.py` is the CLI.
-
-Run this phase's tests from the repository root:
-
-```bash
-python3 -m pytest DualGauge/Phase3_llm_evaluator/tests -q
-```

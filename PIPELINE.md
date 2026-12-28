@@ -649,14 +649,10 @@ BenchmarkingExperiments/
 
 **Why evidence, not verdicts, in Phase 2?** Phase 2 intentionally records what happened (execution status, output channels) rather than whether it passed. This allows Phase 3 to apply semantic reasoning without being constrained by Phase 2's classification.
 
-## Source organization and tests
+## Source organization
 
 Phases 1–4 share `config.py`, `layout.py`, `sample.py`, and `runner.py`, with
 argument parsing in their existing CLI scripts. Phases 1–3 keep prompt text
 in `prompts/`. Phase 2 keeps sandbox and instrumentation code in `sandbox/`
 and `instruments/`. See [the source map](DualGauge/README.md#source-layout)
 for module responsibilities.
-
-```bash
-python3 -m pytest DualGauge/Phase*/tests -q
-```

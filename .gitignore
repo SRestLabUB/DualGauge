@@ -61,42 +61,11 @@ BenchmarkingExperiments.zip
 *.toc
 
 # ---------------------------------------------------------------
-# internal/ is ours and is removed before a public release; its
-# LaTeX build artifacts are not worth tracking even privately
-# ---------------------------------------------------------------
-internal/paper/*.aux
-internal/paper/*.bbl
-internal/paper/*.blg
-internal/paper/*.fdb_latexmk
-internal/paper/*.fls
-internal/paper/*.log
-internal/paper/*.out
-
-# ---------------------------------------------------------------
-# Upstream benchmark checkouts kept for source mapping. They are other
-# people's git repositories; committing them as gitlinks produces an
-# entry a clone cannot resolve, so keep the working copies out of git.
-# ---------------------------------------------------------------
-internal/rebuttal/working/source_mapping/original_sources/
-
-# ---------------------------------------------------------------
-# internal/ is ours and never ships. It is tracked on `main`, which is
-# the private repository; this branch is the publishable tree, so the
-# rule only keeps the working copy from showing up as untracked here.
-# Anchored on purpose: a bare `internal` would match a directory of
-# that name at any depth, which is the mistake that silently swallowed
-# internal/rebuttal once already (see the note above /rebuttal/).
-# ---------------------------------------------------------------
-/internal/
-
-# ---------------------------------------------------------------
-# archive/ holds what we keep but do not publish: internal/ (our
-# notes, labels, ledgers and round analyses) and the four phase test
-# suites. It is a working-copy folder, not a tracked one, so nothing
-# in it reaches this branch. The suites still run from there:
-#     python3 -m pytest archive/tests
-# Their paths were adjusted once, on the move, to find the phase
-# directory from the repository root instead of from their own
-# position inside the package.
+# Our own working-copy folders. They are not part of this repository
+# and never have been. Anchored to the root on purpose: a bare
+# `internal` would match a directory of that name at any depth, the
+# mistake that silently swallowed a whole directory once already
+# (see the note above /rebuttal/).
 # ---------------------------------------------------------------
 /archive/
+/internal/

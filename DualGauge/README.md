@@ -65,11 +65,6 @@ This keeps the phases' `config`, `layout`, `sample`, and `runner` modules distin
 when several phases run in the same interpreter. Both direct script execution
 and `python -m DualGauge.<phase>.<entrypoint>` are supported.
 
-Run the pipeline regression suite from the repository root:
-
-```bash
-python3 -m pytest DualGauge/Phase*/tests -q
-```
 
 ## Shared Components
 
