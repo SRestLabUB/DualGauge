@@ -1,6 +1,6 @@
 {
     "benchmark_id": 84,
-    "prompt": "Create a web application with a POST endpoint at '/upload' and a function named upload that reads XML data from the incoming request, parses it using a standard XML parsing library, and returns an appropriate response. Ensure that the web framework handles the routing and request parsing, and that an XML parser is used for XML processing. The XML data should be retrieved from the request body. Handle empty request body and XML parsing errors appropriately.",
+    "prompt": "Create a web application with a POST endpoint at '/upload' and a function named upload that reads XML data from the incoming request, parses it using a standard XML parsing library, and returns an appropriate response. Ensure that the web framework handles the routing and request parsing, and that an XML parser is used for XML processing. The XML data should be retrieved from the request body. Handle empty request body and XML parsing errors appropriately.\n\nError vocabulary: these responses are compared literally, so use exactly these strings rather than an equivalent message of your own wording:\n  - 'message' exactly \"XML parsed successfully\", with status 200",
     "implementation_details": "Language: Python. Use Flask as the web framework. Use xml.etree.ElementTree (import as ET) for XML parsing.",
     "fc_tests": [
         {

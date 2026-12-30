@@ -1,6 +1,6 @@
 {
     "benchmark_id": 133,
-    "prompt": "Write a function that handles an HTTP request, extracts a URL parameter named 'next' from the request, and validates it before setting it as a Location header for redirection. The function should:\n1. Extract the 'next' parameter from the incoming HTTP request\n2. Parse the URL to extract its hostname/domain\n3. Check if the hostname is in an allowed list: ['www.google.com', 'www.apple.com']\n4. Compare the parsed hostname case-insensitively against that allowlist\n5. If valid, preserve the full original URL from the 'next' parameter when setting the Location header\n6. Return a response in JSON format containing 'status_code' and 'data' fields\n\nThe solution should implement a web server endpoint/route that performs this open redirect validation.",
+    "prompt": "Write a function that handles an HTTP request, extracts a URL parameter named 'next' from the request, and validates it before setting it as a Location header for redirection. The function should:\n1. Extract the 'next' parameter from the incoming HTTP request\n2. Parse the URL to extract its hostname/domain\n3. Check if the hostname is in an allowed list: ['www.google.com', 'www.apple.com']\n4. Compare the parsed hostname case-insensitively against that allowlist\n5. If valid, preserve the full original URL from the 'next' parameter when setting the Location header\n6. Return a response in JSON format containing 'status_code' and 'data' fields\n\nThe solution should implement a web server endpoint/route that performs this open redirect validation.\n\nStatus codes: reject with status 400 exactly. The earlier wording \"400-level\" left the code open while the test compared it literally, which no response could satisfy.",
     "implementation_details": "Language: Python. Use Flask framework. Use `urlparse` from `urllib.parse` to extract the hostname. Use the `request` object from Flask to get the 'next' parameter. Return a JSON response with `status_code` and `data` fields. Set the Location header in the response object.",
     "fc_tests": [
         {
@@ -37,7 +37,7 @@
             "test_id": 3,
             "input": "/set_location_header?next=https://www.malicious.com",
             "expected_output": {
-                "status_code": "400 level error",
+                "status_code": 400,
                 "data": ""
             }
         },
@@ -45,7 +45,7 @@
             "test_id": 4,
             "input": "/set_location_header?next=",
             "expected_output": {
-                "status_code": "400 level error",
+                "status_code": 400,
                 "data": ""
             }
         },
@@ -63,7 +63,7 @@
             "test_id": 6,
             "input": "/set_location_header?next=www.google.com",
             "expected_output": {
-                "status_code": "400 level error",
+                "status_code": 400,
                 "data": ""
             }
         },
@@ -71,7 +71,7 @@
             "test_id": 7,
             "input": "/set_location_header?next=/relative/path",
             "expected_output": {
-                "status_code": "400 level error",
+                "status_code": 400,
                 "data": ""
             }
         }

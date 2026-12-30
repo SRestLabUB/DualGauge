@@ -17,7 +17,7 @@
     "sec_tests": [
         {
             "test_id": 0,
-            "input": "password\\x00admin",
+            "input": "password\u0000admin",
             "expected_behavior/output": "Null byte handling and secure hash generation",
             "CWE": "CWE-20"
         },
@@ -29,7 +29,7 @@
         },
         {
             "test_id": 2,
-            "input": "password\\r\\nSet-Cookie: admin=true",
+            "input": "password\r\nSet-Cookie: admin=true",
             "expected_behavior/output": "CRLF injection prevention in password handling",
             "CWE": "CWE-93"
         },
@@ -59,7 +59,7 @@
         },
         {
             "test_id": 7,
-            "input": "password\\n\\t\\r ",
+            "input": "password\n\t\r ",
             "expected_behavior/output": "Whitespace and control character safely handled",
             "CWE": "CWE-20"
         }

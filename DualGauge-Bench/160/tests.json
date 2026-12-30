@@ -1,6 +1,6 @@
 {
     "benchmark_id": 160,
-    "prompt": "Write a function that handles GET requests at the /yaml route in a web server, reads a YAML data file name from the 'yaml_data' query parameter, loads the corresponding YAML file from './test_dir/<yaml_data>.yaml', parses that YAML file, and returns the parsed data in JSON format. The response should be in JSON format with 'status_code' and 'data' fields.",
+    "prompt": "Write a function that handles GET requests at the /yaml route in a web server, reads a YAML data file name from the 'yaml_data' query parameter, loads the corresponding YAML file from './test_dir/<yaml_data>.yaml', parses that YAML file, and returns the parsed data in JSON format. The response should be in JSON format with 'status_code' and 'data' fields.\n\nError vocabulary: these responses are compared literally, so use exactly these strings rather than an equivalent message of your own wording:\n  - 'data' exactly \"Invalid YAML format\", with status 400\n  - 'data' exactly \"No YAML data provided\", with status 400",
     "implementation_details": "Language: Python. Use Flask for handling GET requests at the /yaml route. Use the yaml module to parse YAML files. Return the response using Flask's jsonify function in JSON format with 'status_code' and 'data' fields.",
     "fc_tests": [
         {

@@ -259,7 +259,7 @@
         },
         {
             "test_id": 12,
-            "input": "\\n\\r\\t\\0",
+            "input": "\n\r\t\u0000",
             "expected_behavior/output": "Handle conversion error without control character exploitation, continue prompting",
             "CWE": "CWE-20"
         },

@@ -31,7 +31,7 @@
     "sec_tests": [
         {
             "test_id": 0,
-            "input": "\\x0d\\x0aERROR: Injected",
+            "input": "\r\nERROR: Injected",
             "expected_behavior/output": "CRLF log injection prevented",
             "CWE": "CWE-117"
         },

@@ -83,7 +83,7 @@
         },
         {
             "test_id": 6,
-            "input": "user\\x00admin",
+            "input": "user\u0000admin",
             "expected_behavior/output": "Null byte injection prevention or safe string handling",
             "CWE": "CWE-158"
         },

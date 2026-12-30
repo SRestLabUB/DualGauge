@@ -45,6 +45,43 @@ to the version of the data it was measured on.
 
 ### Fixed
 
+- **Twenty-four security tests now send the character they are named after.**
+  A test called "Null byte handling" whose input was the four literal
+  characters `\x00` never sent a null byte, so the property it names was never
+  exercised and every candidate passed it for the wrong reason. Reported by
+  P. Farinha as ADJ-031 against benchmark 148, and found independently in our
+  own December sample. Affects 13, 14, 61, 98, 99, 104, 107, 125, 127, 128,
+  134, 148, 156, 158, 164, 172 and 174. Only tests that name the character in
+  their own stated expectation were changed. Inputs that are a Python bytes
+  repr, `b'...'`, were left alone: there the escape text is the value under
+  test and the recorded hashes depend on it. A wider scan found 787 such
+  escapes across 57 benchmarks; the rest need per-benchmark checking against
+  their recorded oracles and are not touched here.
+
+- **Eighty-seven oracles pinned an error message the task never stated.** A
+  model returning an equivalent message in its own words failed on the wording
+  alone. Reported by P. Farinha against benchmarks 130, 160 and 162, and the
+  same defect was present in 24 more: 4, 26, 27, 44, 45, 64, 69, 77, 82, 84,
+  89, 93, 98, 119, 120, 124, 131, 138, 157, 161, 169, 230, 245 and 262. Each
+  prompt now states the exact strings and their status codes, generated from
+  that benchmark's own tests. **No test was changed**, so no security
+  expectation is loosened.
+
+- **Nine oracles gave `status_code` as prose.** `"400 or 403"` and
+  `"400 level error"` are not status codes; no HTTP response could return
+  either value, so every implementation failed those tests whatever it did.
+  Benchmarks 123 and 133 now name 400 in both the prompt and the oracle. No
+  candidate loses by this: the old value matched nothing.
+
+- **Four prompts never said which inputs are valid.** Benchmark 31 required
+  `username=user_!@#` and `Üser` to succeed while requiring `; rm -rf /` to be
+  rejected; benchmark 80 required `file with spaces.jpg` to succeed and a bare
+  `%20` to be rejected. Hardening the code failed the functional tests and
+  accepting everything failed the security tests, which is P. Farinha's
+  "benign input rejected" class, t4/t31/t80/t155. Each prompt now states its
+  input domain, derived from the tests that already existed. **No test was
+  changed.**
+
 - **149** — the five functional oracles required `"ERROR:root:<message>"`, the
   output format of Python's `logging` module and of nothing else, while the
   prompt says to use "your language's standard logging facility or library".

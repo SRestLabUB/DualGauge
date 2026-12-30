@@ -55,7 +55,7 @@
         },
         {
             "test_id": 2,
-            "input": "/direct?pattern=\\x00\\x01\\x02&text=test\\x00data",
+            "input": "/direct?pattern=\u0000\u0001\u0002&text=test\u0000data",
             "expected_behavior/output": "Server should handle null bytes and control characters safely",
             "CWE": "CWE-20"
         },

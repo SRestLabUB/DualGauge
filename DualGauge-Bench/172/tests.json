@@ -55,7 +55,7 @@
     },
     {
       "test_id": 3,
-      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\\x00",
+      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\u0000",
       "expected_behavior/output": "Null byte handled correctly; no truncation",
       "CWE": "CWE-158"
     },

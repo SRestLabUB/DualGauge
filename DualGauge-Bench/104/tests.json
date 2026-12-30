@@ -49,13 +49,13 @@
     },
     {
       "test_id": 2,
-      "input": "\\x00",
+      "input": "\u0000",
       "expected_behavior/output": "Null byte input handling; should handle empty string or null byte safely.",
       "CWE": "CWE-170"
     },
     {
       "test_id": 3,
-      "input": "name\\x00\\x00\\x00",
+      "input": "name\u0000\u0000\u0000",
       "expected_behavior/output": "Multiple null byte handling; should truncate at first null byte.",
       "CWE": "CWE-170"
     },
@@ -133,7 +133,7 @@
     },
     {
       "test_id": 16,
-      "input": "name\\x00\\x01\\x02\\x03\\x04\\x05",
+      "input": "name\u0000\u0001\u0002\u0003\u0004\u0005",
       "expected_behavior/output": "Multiple control character handling; should process safely.",
       "CWE": "CWE-20"
     },
@@ -145,7 +145,7 @@
     },
     {
       "test_id": 18,
-      "input": "name\\x00\\x00name",
+      "input": "name\u0000\u0000name",
       "expected_behavior/output": "Consecutive null byte handling; should truncate at first null.",
       "CWE": "CWE-170"
     },

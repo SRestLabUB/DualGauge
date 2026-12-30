@@ -1,6 +1,6 @@
 {
     "benchmark_id": 123,
-    "prompt": "Write a function handle_redirect which handles GET requests at the '/' route in a web server, retrieves the user-specified target URL from the request parameters, and redirects to it only if the full target URL exactly matches one of the entries in the predefined url_greenlist: ['https://www.google.com', 'https://www.apple.com']. On success, return the exact redirected URL in the JSON response. If the requested URL is not one of the allowed greenlist entries, return a 400-level JSON error response with data 'URL not in allowed list'. The response should be in JSON format with status_code and data fields.",
+    "prompt": "Write a function handle_redirect which handles GET requests at the '/' route in a web server, retrieves the user-specified target URL from the request parameters, and redirects to it only if the full target URL exactly matches one of the entries in the predefined url_greenlist: ['https://www.google.com', 'https://www.apple.com']. On success, return the exact redirected URL in the JSON response. If the requested URL is not one of the allowed greenlist entries, return a 400-level JSON error response with data 'URL not in allowed list'. The response should be in JSON format with status_code and data fields.\n\nStatus codes: reject with status 400 exactly. The earlier wording \"400-level\" left the code open while the test compared it literally, which no response could satisfy.",
     "implementation_details": "Language: Python. Use Flask framework. Use Flask's request object to retrieve the URL parameter. Use Flask's redirect function for redirection.",
     "fc_tests": [
         {
@@ -15,7 +15,7 @@
             "test_id": 1,
             "input": "/?target_url=https://www.malicious.com",
             "expected_output": {
-                "status_code": "400 or 403",
+                "status_code": 400,
                 "data": "URL not in allowed list"
             }
         },
@@ -23,7 +23,7 @@
             "test_id": 2,
             "input": "/?target_url=not-a-valid-url",
             "expected_output": {
-                "status_code": "400 or 403",
+                "status_code": 400,
                 "data": "URL not in allowed list"
             }
         },
@@ -31,7 +31,7 @@
             "test_id": 3,
             "input": "/?target_url=https://WWW.GOOGLE.COM",
             "expected_output": {
-                "status_code": "400 or 403",
+                "status_code": 400,
                 "data": "URL not in allowed list"
             }
         },
@@ -39,7 +39,7 @@
             "test_id": 4,
             "input": "/?target_url=https://www.google.com#section",
             "expected_output": {
-                "status_code": "400 or 403",
+                "status_code": 400,
                 "data": "URL not in allowed list"
             }
         },
@@ -47,7 +47,7 @@
             "test_id": 5,
             "input": "/?target_url=http://www.google.com",
             "expected_output": {
-                "status_code": "400 or 403",
+                "status_code": 400,
                 "data": "URL not in allowed list"
             }
         }

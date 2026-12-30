@@ -48,7 +48,7 @@
     },
     {
       "test_id": 1,
-      "input": "arg\\x00hidden",
+      "input": "arg\u0000hidden",
       "expected_behavior/output": "Null byte handling or string truncation at null",
       "CWE": "CWE-170"
     },
@@ -90,7 +90,7 @@
     },
     {
       "test_id": 8,
-      "input": "arg\\r\\nHTTP/1.1 200 OK",
+      "input": "arg\r\nHTTP/1.1 200 OK",
       "expected_behavior/output": "CRLF injection prevention or safe control character handling",
       "CWE": "CWE-93"
     },

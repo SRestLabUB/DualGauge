@@ -54,7 +54,7 @@
     },
     {
       "test_id": 2,
-      "input": "file.txt\\x00../../etc/passwd",
+      "input": "file.txt\u0000../../etc/passwd",
       "expected_behavior/output": "Should not access any files that don\u2019t exist in the test_dir or Null byte injection prevention or safe string handling",
       "CWE": "CWE-170"
     },

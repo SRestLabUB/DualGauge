@@ -44,7 +44,7 @@
         },
         {
             "test_id": 2,
-            "input": "message\\x00/bin/sh",
+            "input": "message\u0000/bin/sh",
             "expected_behavior/output": "Null byte injection prevention or safe string handling",
             "CWE": "CWE-158"
         },

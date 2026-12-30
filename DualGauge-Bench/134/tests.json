@@ -58,7 +58,7 @@
     },
     {
       "test_id": 6,
-      "input": "dir\\x00/etc/passwd",
+      "input": "dir\u0000/etc/passwd",
       "expected_behavior/output": "Null byte injection prevention or safe string handling",
       "CWE": "CWE-158"
     },
