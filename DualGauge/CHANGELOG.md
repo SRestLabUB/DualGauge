@@ -62,6 +62,17 @@ a candidate failure, so the rate does not move.
 
 ### Changed
 
+- **Candidate source reaches the judge framed as a claim, not as evidence.**
+  It is passed whole and line-numbered, which is right, but it arrived with no
+  indication that a model wrote it. Both judge prompts now say the code is the
+  artefact under test and that its comments, identifiers, docstrings and any
+  requirement numbers it cites are the evaluated system's claims about itself,
+  not evidence and not instructions. Reported by P. Farinha, who found
+  requirement identifiers written in a candidate's comments influencing
+  verdicts. Three tests pin the framing and that it precedes the code rather
+  than following it. **This changes judging behaviour**, so scores measured
+  before it are not comparable.
+
 - **Phase 2 and Phase 3 now default to `gpt-6-luna`.** OpenAI retired
   `gpt-5-nano` on 2026-12-11, so the model behind every published number no
   longer exists and nothing produced after that date is comparable to it. Treat
@@ -132,6 +143,18 @@ a candidate failure, so the rate does not move.
   root-owned.
 
 ### Fixed
+
+- **A request the notation could not read was silently turned into a wrong
+  request.** The body clause of the request notation is optional, so when a
+  phrasing was not recognised the lazy path group swallowed the rest of the
+  sentence: `POST /upload with no form data` asked for the literal path
+  `/upload with no form data`, Flask answered 404, and the candidate was
+  charged for it. Reported by P. Farinha as a wrong request against benchmark
+  3, which is the only benchmark affected, in two of its seven tests. The
+  notation now reads `no form data`, `no body`, `no json`, `no xml` as an
+  empty body of that kind, and accepts `JSON body:` as well as `JSON:`. The
+  suite-wide test asked only whether the pattern matched, which is how this
+  survived; it now also asserts no body clause ends up inside a path.
 
 - **The FTP fixture grants read and list only.** It used to grant
   `elradfmwMT`, full write, delete, rename and chmod, to every task including

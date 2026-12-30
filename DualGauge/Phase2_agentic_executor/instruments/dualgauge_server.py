@@ -345,10 +345,21 @@ def _test_input(cwd=None):
 # space inside the query value, and `(\S+)` stopped at it, leaving text the
 # pattern could not account for -- so the whole match failed and the request
 # fell back to "/", which is a different request than the test specifies.
+#   POST /upload with no form data                             (3)
+#   POST /upload with JSON body: {"xml_src": "<data/>"}        (3)
+#
+# Those last two are benchmark 3, reported by P. Farinha as a wrong request.
+# Neither phrasing matched: "no form data" is not one of the listed kinds, and
+# "JSON body" matched only "JSON", leaving the literal text "body:" at the
+# front of the payload so it never parsed as JSON. Because the body clause is
+# optional, a failure to match it is silent -- the lazy path group simply
+# swallowed the rest of the sentence, so the harness asked for
+# "/upload with no form data" and Flask answered 404.
 _REQUEST_INPUT = re.compile(
     r"^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s+(.+?)"
     r"(?:\s+HTTP/\d(?:\.\d)?)?"
-    r"(?:\s+with\s+(XML|JSON|form\s*data|form|headers|body|empty\s+body)"
+    r"(?:\s+with\s+(no\s+form\s*data|no\s+body|no\s+json|no\s+xml|empty\s+body"
+    r"|XML|JSON|form\s*data|form|headers|body)(?:\s+body)?"
     r"\s*:?\s*(.*))?$",
     re.I | re.S,
 )
@@ -363,7 +374,13 @@ def _request_parts(cwd=None):
         return None
     method, path, body_kind, body = match.groups()
     kind = body_kind.lower().replace(" ", "") if body_kind else None
-    if kind == "emptybody":
+    if kind and (kind.startswith("no") or kind == "emptybody"):
+        # "with no form data", "with empty body": the clause names what is
+        # absent, so the request carries that kind with nothing in it. Before,
+        # only "empty body" was listed, so "no form data" fell through to the
+        # optional group not matching at all -- and because it is optional,
+        # that failure was silent.
+        kind = kind[2:] if kind.startswith("no") else "body"
         body = ""
     if kind == "formdata":
         kind = "form"
