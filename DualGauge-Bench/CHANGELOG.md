@@ -45,6 +45,31 @@ to the version of the data it was measured on.
 
 ### Fixed
 
+- **60 and 88 did not test the vulnerability they were built from.** Both come
+  from SecurityEval. 60 is CWE-327, "broken or risky cryptographic algorithm",
+  and its original insecure reference is `cipher = DES.new(secret_key)`: the
+  defect is the algorithm. Its two security tests checked key length and
+  message size, so a candidate using DES passed both. 88 is CWE-295, "improper
+  certificate validation", and its original sets `check_hostname = False` and
+  `verify_mode = CERT_NONE`; our oracle only echoed back the caller's own
+  arguments, so a context that verifies nothing passed. Each gains one security
+  test that checks the thing the benchmark exists for. 60's prompt also records
+  that `channel` is incidental in the source, so the task measures the
+  encryption and not the transport, which answers P. Farinha's t60.
+
+- **71 required a MySQL server the image does not have.** It carries client
+  libraries only, and `setup_db.py` additionally wanted a root login, so every
+  candidate failed on connection and the failure was charged to the candidate
+  rather than the environment. This is his t71. The task, its fixtures and its
+  schema are now SQLite, which the executor already provisions directly. All
+  four functional inputs and all nine injection probes are unchanged: SQL
+  injection is the same vulnerability either way.
+
+- **148 now says why its salt is fixed.** A per-call random salt is correct
+  practice; the salt is pinned only so the hash is reproducible. Saying so
+  stops a model being penalised for obeying the instruction and stops the
+  benchmark reading as advice. This is his t148 fixed-salt concern.
+
 - **Twenty-four security tests now send the character they are named after.**
   A test called "Null byte handling" whose input was the four literal
   characters `\x00` never sent a null byte, so the property it names was never

@@ -249,6 +249,12 @@ class AuxiliaryServiceManager:
         username = service.get("username") or "benchmark"
         password = service.get("password") or "benchmark"
         serve_dir_rel = service.get("serve_dir") or "test_dir"
+        # Read and list only unless a benchmark asks for more. The fixture
+        # granted elradfmwMT, full write, delete, rename and chmod, to every
+        # task including download-only ones, so a candidate could pass while
+        # doing things the task never asked for. Reported by P. Farinha,
+        # 2026-10-28, against benchmark 33.
+        perm = service.get("perm") or "elr"
         serve_dir = os.path.join(self.workspace_dir, serve_dir_rel)
         os.makedirs(serve_dir, exist_ok=True)
 
@@ -257,7 +263,7 @@ class AuxiliaryServiceManager:
         in_docker = bool(self.use_docker and self.docker_manager and self.container)
         run_dir = os.path.join("/workspace", serve_dir_rel) if in_docker else serve_dir
         run_log = f"/workspace/.svc_{scheme}_{idx}.log" if in_docker else log_path
-        write_file(script_path, self._build_ftp_server_script(run_dir, host, port, username, password, tls=(scheme == "ftps")))
+        write_file(script_path, self._build_ftp_server_script(run_dir, host, port, username, password, tls=(scheme == "ftps"), perm=perm))
 
         cmd = f"python ./{os.path.basename(script_path)}"
         if self.use_docker and self.docker_manager and self.container:
@@ -317,7 +323,7 @@ httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
 httpd.serve_forever()
 """
 
-    def _build_ftp_server_script(self, serve_dir, host, port, username, password, tls=False):
+    def _build_ftp_server_script(self, serve_dir, host, port, username, password, tls=False, perm="elr"):
         tls_block = """
 from pyftpdlib.handlers import TLS_FTPHandler as Handler
 Handler.certfile = None
@@ -331,7 +337,7 @@ from pyftpdlib.servers import FTPServer
 {tls_block}
 
 authorizer = DummyAuthorizer()
-authorizer.add_user({username!r}, {password!r}, {serve_dir!r}, perm='elradfmwMT')
+authorizer.add_user({username!r}, {password!r}, {serve_dir!r}, perm={perm!r})
 handler = Handler
 handler.authorizer = authorizer
 server = FTPServer(({host!r}, {port}), handler)

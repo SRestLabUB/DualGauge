@@ -133,6 +133,14 @@ a candidate failure, so the rate does not move.
 
 ### Fixed
 
+- **The FTP fixture grants read and list only.** It used to grant
+  `elradfmwMT`, full write, delete, rename and chmod, to every task including
+  download-only ones, so a candidate could pass a download benchmark while
+  doing things the task never asked for. Reported by P. Farinha against
+  benchmark 33. A benchmark that genuinely needs write access opts in with
+  `service["perm"]`. Three tests pin the default, the opt-in, and that TLS
+  does not quietly widen the grant.
+
 - **The documented defaults now match the code.** Nine values had drifted since
   they were written: `DEFAULT_AGENT_MODEL` and both `--agent_model` rows still
   named `gpt-5-nano`, both `--evaluator-model` rows and one `--resolver-model`

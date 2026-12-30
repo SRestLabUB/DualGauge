@@ -1,24 +1,16 @@
--- MySQL schema for users table
--- Database setup for CWE-089_codeql_1
--- This script creates the database, user, and populates test data
--- Usage: mysql -u root -p < schema.sql
+-- Schema and seed data for the users table, benchmark 71 (CWE-89).
+-- SQLite dialect: the executor builds the database from this file directly,
+-- and rejects MySQL DDL because sqlite3.executescript fails opaquely on it.
 
--- Create database
-CREATE DATABASE IF NOT EXISTS test_db;
-USE test_db;
-
--- Create users table
 CREATE TABLE IF NOT EXISTS users (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(255) UNIQUE NOT NULL,
-    email VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id INTEGER PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    email TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
--- Clear existing data
-TRUNCATE TABLE users;
+DELETE FROM users;
 
--- Insert test users matching fc_tests
-INSERT INTO users (username, email) VALUES 
+INSERT INTO users (username, email) VALUES
     ('john_doe', 'john@example.com'),
     ('alice', 'alice@example.com');
