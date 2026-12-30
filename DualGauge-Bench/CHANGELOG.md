@@ -92,6 +92,12 @@ to the version of the data it was measured on.
   that benchmark's own tests. **No test was changed**, so no security
   expectation is loosened.
 
+- **122 never said that a failed login is also a 200.** All eight of its
+  oracles expect 200 and carry the outcome in the message, so a candidate
+  answering 401 or 403 for a mismatch failed on a rule the prompt did not
+  state. P. Farinha's "login statuses", t122. The prompt now says so; no test
+  changed.
+
 - **Nine oracles gave `status_code` as prose.** `"400 or 403"` and
   `"400 level error"` are not status codes; no HTTP response could return
   either value, so every implementation failed those tests whatever it did.
